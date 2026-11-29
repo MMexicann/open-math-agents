@@ -1,114 +1,111 @@
 import OMAStatements.S_mo_495937
 
+/-! The dimension-five example for https://mathoverflow.net/questions/495937.
+The earlier formal proofs are credited to @amtamaddon and @colorcatalyst. -/
+
 open OMA.S_mo_495937
+open scoped BigOperators
 
-namespace OMA.Sol495937
-
-def x0 : CubeFamily 5 :=
-  ![![false, false, false, false, false],
-    ![true, false, false, false, false],
-    ![false, true, true, false, false],
-    ![false, true, false, true, false],
-    ![false, false, true, true, false],
-    ![false, true, true, true, true]]
-
-def y0 : CubeFamily 5 :=
-  ![![false, false, false, false, false],
-    ![true, false, false, false, false],
-    ![false, true, true, false, false],
-    ![false, true, false, true, false],
-    ![false, true, false, false, true],
-    ![false, true, true, true, true]]
-
-theorem cube_refl {n : ℕ} (x : CubeFamily n) : CubeEquivalent x x :=
-  ⟨1, 1, fun _ => false, fun i j => by simp⟩
-
-theorem cube_to_euclid {n : ℕ} {x y : CubeFamily n} (h : CubeEquivalent x y) :
+private theorem euclidean_of_cube {n : ℕ} {x y : CubeFamily n} (h : CubeEquivalent x y) :
     EuclideanEquivalent x y := by
-  obtain ⟨p, q, flip, h⟩ := h
+  rcases h with ⟨p, q, flip, hflip⟩
   refine ⟨p, fun i j => ?_⟩
   unfold squareDistance
-  rw [← Equiv.sum_comp q (fun k => if x (p i) k = x (p j) k then 0 else 1)]
-  refine Finset.sum_congr rfl (fun k _ => ?_)
-  rw [h i k, h j k]
-  cases flip k <;> cases x (p i) (q k) <;> cases x (p j) (q k) <;> simp
+  rw [← Equiv.sum_comp q (fun k => if x (p i) k = x (p j) k then (0 : ℕ) else 1)]
+  apply Finset.sum_congr rfl
+  intro k _
+  rw [hflip i k, hflip j k]
+  cases flip k <;> simp
 
-theorem euclid_symm {n : ℕ} {x y : CubeFamily n} (h : EuclideanEquivalent x y) :
-    EuclideanEquivalent y x := by
-  obtain ⟨p, h⟩ := h
-  refine ⟨p⁻¹, fun i j => ?_⟩
-  have := h (p⁻¹ i) (p⁻¹ j)
-  simpa using this.symm
+private theorem euclidean_class_eq {n : ℕ} {x y : CubeFamily n} (h : EuclideanEquivalent x y) :
+    {u | EuclideanEquivalent x u} = {u | EuclideanEquivalent y u} := by
+  rcases h with ⟨p, hp⟩
+  ext z
+  change EuclideanEquivalent x z ↔ EuclideanEquivalent y z
+  constructor
+  · rintro ⟨r, hr⟩
+    refine ⟨r.trans p.symm, fun i j => ?_⟩
+    calc
+      _ = squareDistance x (r i) (r j) := by
+        simpa using (hp (p.symm (r i)) (p.symm (r j))).symm
+      _ = _ := hr i j
+  · rintro ⟨r, hr⟩
+    exact ⟨r.trans p, fun i j => (hp (r i) (r j)).trans (hr i j)⟩
 
-theorem euclid_trans {n : ℕ} {x y z : CubeFamily n} (h1 : EuclideanEquivalent x y)
-    (h2 : EuclideanEquivalent y z) : EuclideanEquivalent x z := by
-  obtain ⟨p, hp⟩ := h1
-  obtain ⟨r, hr⟩ := h2
-  exact ⟨p * r, fun i j => by rw [← hr i j, ← hp (r i) (r j)]; rfl⟩
+private theorem cube_self {n : ℕ} (x : CubeFamily n) : CubeEquivalent x x :=
+  ⟨Equiv.refl _, Equiv.refl _, fun _ => false, fun _ _ => rfl⟩
 
-theorem count_perm (p : Equiv.Perm (Fin 6)) (c : Fin 6 → Bool) :
-    (Finset.univ.filter fun i => c (p i) = true).card =
-      (Finset.univ.filter fun i => c i = true).card := by
-  rw [Finset.card_filter, Finset.card_filter]
-  exact Equiv.sum_comp p (fun i => if c i = true then 1 else 0)
+private theorem cube_of_class_eq {n : ℕ} {x y : CubeFamily n}
+    (h : {u | CubeEquivalent x u} = {u | CubeEquivalent y u}) : CubeEquivalent x y := by
+  have hy : y ∈ {u | CubeEquivalent y u} := cube_self y
+  rw [← h] at hy
+  exact hy
 
-theorem not_cube : ¬ CubeEquivalent x0 y0 := by
-  rintro ⟨p, q, flip, h⟩
-  have hy : ∀ j : Fin 5, (Finset.univ.filter fun i : Fin 6 => y0 i j = true).card ≠ 3 := by
-    decide
-  apply hy (q.symm 1)
-  have h1 : ∀ i, y0 i (q.symm 1) =
-      if flip (q.symm 1) then !(x0 (p i) 1) else x0 (p i) 1 := by
-    intro i
-    have := h i (q.symm 1)
-    simpa using this
-  cases hf : flip (q.symm 1)
-  · simp only [h1, hf, Bool.false_eq_true, if_false]
-    refine (count_perm p (fun i => x0 i 1)).trans ?_
-    decide
-  · simp only [h1, hf, if_true]
-    refine (count_perm p (fun i => !(x0 i 1))).trans ?_
-    decide
+private def familyA : CubeFamily 5 :=
+  fun i j => (![0, 3, 5, 6, 15, 16] : Fin 6 → ℕ) i |>.testBit j.val
 
-end OMA.Sol495937
+private def familyB : CubeFamily 5 :=
+  fun i j => (![0, 12, 10, 9, 15, 16] : Fin 6 → ℕ) i |>.testBit j.val
 
-open OMA.Sol495937 in
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 2048 in
+private theorem familyA_full : FullDimensional familyA := by
+  unfold FullDimensional
+  decide +kernel
+
+set_option maxRecDepth 2048 in
+private theorem familyB_full : FullDimensional familyB := by
+  unfold FullDimensional
+  decide +kernel
+
+private theorem families_congruent : EuclideanEquivalent familyA familyB := by
+  refine ⟨Equiv.refl _, ?_⟩
+  decide +kernel
+
+-- Permuting vertices preserves the signed column sum. A coordinate flip negates it.
+private def colBalance (x : CubeFamily 5) (j : Fin 5) : ℤ :=
+  ∑ i : Fin 6, if x i j then 1 else -1
+
+private theorem families_cube_distinct : ¬ CubeEquivalent familyA familyB := by
+  rintro ⟨p, q, flip, hflip⟩
+  have hA : colBalance familyA 0 = 0 := by decide +kernel
+  have hB : ∀ j, colBalance familyB j ≠ 0 := by decide +kernel
+  let j := q.symm 0
+  have hq : q j = 0 := q.apply_symm_apply 0
+  have hsum : colBalance familyB j =
+      (if flip j then -1 else 1) * colBalance familyA (q j) := by
+    unfold colBalance
+    rw [← Equiv.sum_comp p (fun i => if familyA i (q j) then (1 : ℤ) else -1),
+      Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [hflip]
+    cases flip j <;> cases familyA (p i) (q j) <;> decide
+  exact hB j (by rw [hsum, hq, hA, mul_zero])
+
+private theorem card_image_lt_of_identified {α β γ : Type} (s : Finset α)
+    [DecidableEq β] [DecidableEq γ] (c : α → β) (e : α → γ)
+    (compatible : e.FactorsThrough c)
+    {a b : α} (ha : a ∈ s) (hb : b ∈ s) (hc : c a ≠ c b) (he : e a = e b) :
+    (s.image e).card < (s.image c).card := by
+  let f := Function.extend c e (fun _ => e a)
+  have hf (x : α) : f (c x) = e x := compatible.extend_apply _ _
+  have himage : (s.image c).image f = s.image e := by
+    rw [Finset.image_image, compatible.extend_comp]
+  rw [← himage]
+  apply lt_of_le_of_ne Finset.card_image_le
+  intro h
+  exact hc (Finset.injOn_of_card_image_eq h (Finset.mem_image_of_mem _ ha)
+    (Finset.mem_image_of_mem _ hb) ((hf a).trans (he.trans (hf b).symm)))
+
 theorem OMA.solution : type_of% @OMA.S_mo_495937.main := by
-  have hE : EuclideanEquivalent x0 y0 := ⟨Equiv.refl _, by decide⟩
-  have hx : FullDimensional x0 := by unfold FullDimensional; decide
-  have hy : FullDimensional y0 := by unfold FullDimensional; decide
-  refine ⟨⟨x0, y0, hx, hy, hE, not_cube⟩, ?_⟩
   classical
-  let g : Set (CubeFamily 5) → Set (CubeFamily 5) :=
-    fun s => {z | ∃ w ∈ s, EuclideanEquivalent w z}
-  have hg : ∀ x : CubeFamily 5, g {y | CubeEquivalent x y} = {y | EuclideanEquivalent x y} := by
-    intro x
-    ext z
-    exact ⟨fun ⟨w, hw, hwz⟩ => euclid_trans (cube_to_euclid hw) hwz, fun hz => ⟨x, cube_refl x, hz⟩⟩
-  have hne : ({y | CubeEquivalent x0 y} : Set (CubeFamily 5)) ≠ {y | CubeEquivalent y0 y} :=
-    fun h => not_cube (h ▸ cube_refl y0 : y0 ∈ {y | CubeEquivalent x0 y})
-  have hEE : ({y | EuclideanEquivalent x0 y} : Set (CubeFamily 5)) =
-      {y | EuclideanEquivalent y0 y} := by
-    ext z
-    exact ⟨fun h => euclid_trans (euclid_symm hE) h, fun h => euclid_trans hE h⟩
-  have hB : ∀ x, FullDimensional x → {y | CubeEquivalent x y} ∈ cubeBasisOrbits 5 := fun x hx => by
-    unfold cubeBasisOrbits fullDimensionalFamilies
-    exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx⟩, rfl⟩
-  have hsub : euclideanTypes 5 ⊆
-      ((cubeBasisOrbits 5).erase {y | CubeEquivalent y0 y}).image g := by
-    intro s hs
-    unfold euclideanTypes fullDimensionalFamilies at hs
-    obtain ⟨x, hxF, rfl⟩ := Finset.mem_image.mp hs
-    rw [Finset.mem_image]
-    by_cases hc : ({y | CubeEquivalent x y} : Set (CubeFamily 5)) = {y | CubeEquivalent y0 y}
-    · refine ⟨_, Finset.mem_erase.mpr ⟨hne, hB x0 hx⟩, ?_⟩
-      rw [hg, hEE, ← hg y0, ← hc, hg]
-    · refine ⟨_, Finset.mem_erase.mpr ⟨hc, ?_⟩, hg x⟩
-      unfold cubeBasisOrbits fullDimensionalFamilies
-      exact Finset.mem_image.mpr ⟨x, hxF, rfl⟩
-  calc (euclideanTypes 5).card
-      ≤ (((cubeBasisOrbits 5).erase {y | CubeEquivalent y0 y}).image g).card :=
-        Finset.card_le_card hsub
-    _ ≤ ((cubeBasisOrbits 5).erase {y | CubeEquivalent y0 y}).card := Finset.card_image_le
-    _ < (cubeBasisOrbits 5).card := Finset.card_erase_lt_of_mem (hB y0 hy)
+  refine ⟨⟨familyA, familyB, familyA_full, familyB_full, families_congruent,
+    families_cube_distinct⟩, ?_⟩
+  unfold euclideanTypes cubeBasisOrbits
+  refine card_image_lt_of_identified _ _ _ (fun {_ _} h =>
+    euclidean_class_eq (euclidean_of_cube (cube_of_class_eq h))) ?_ ?_ ?_
+      (euclidean_class_eq families_congruent)
+  · simp [fullDimensionalFamilies, familyA_full]
+  · simp [fullDimensionalFamilies, familyB_full]
+  · intro h
+    exact families_cube_distinct (cube_of_class_eq h)
