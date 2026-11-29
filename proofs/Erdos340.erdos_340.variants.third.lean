@@ -28,7 +28,7 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
       obtain ⟨hmem, hcard, hsub, hbnd, hrej⟩ := ih
       have hne : (A k).Nonempty := ⟨g k, hmem⟩
       have hmax : (A k).max' hne = g k :=
-        le_antisymm (max'_le _ _ _ fun a ha => (hbnd a ha).2) (le_max' _ _ hmem)
+        (max'_eq_iff _ _ _).2 ⟨hmem, fun a ha => (hbnd a ha).2⟩
       have hA : A (k + 1) = A k ∪ {g (k + 1)} := rfl
       let s := greedySidon.go (A k) (greedySidon.aux k).1.2 (g k + 1)
       have hg : g (k + 1) = s.1 := by
@@ -37,9 +37,8 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
         rw [dif_pos hne, hmax]
       have hgo := s.2
       rw [← hg] at hgo
-      refine ⟨by rw [hA]; simp,
-        by rw [hA, card_union_of_disjoint (disjoint_singleton_right.2 hgo.2.1), hcard,
-            card_singleton],
+      refine ⟨by simp [hA],
+        by simp [hA, hgo.2.1, hcard],
         by simp [hA, Set.insert_subset_iff, hsub],
         fun a ha => by
           have := hbnd _ hmem
@@ -48,7 +47,7 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
           · have := hbnd a ha; omega
           · omega,
         fun x hx1 hlt hnx hS => ?_⟩
-      have hnx' : x ∉ A k := fun h => hnx (by rw [hA]; exact mem_union_left _ h)
+      have hnx' : x ∉ A k := fun h => hnx (hA.symm ▸ mem_union_left _ h)
       have hS' : IsSidon ((A k : Set ℕ) ∪ {x}) :=
         Set.IsSidon.subset hS (Set.union_subset_union_left _ (by simp [hA]))
       rcases lt_or_ge x (g k) with h | h
@@ -67,7 +66,7 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
     have := Set.ncard_le_ncard hsub ((Set.finite_Icc 1 n).subset Set.inter_subset_right)
     rw [Set.ncard_coe_finset, hcard, ← hc] at this
     omega
-  have h1 : n ≤ (c + 1) * ((c + 1) * (c + 1)) + (c + 1) * (c + 1) := by
+  have h1 : n ≤ (c + 1) ^ 3 + (c + 1) ^ 2 := by
     let B := A c
     have hsub : Icc 1 n ⊆ (B ×ˢ B ×ˢ B).image (fun t => t.2.1 + t.2.2 - t.1) ∪
         (B ×ˢ B).image (fun t => (t.1 + t.2) / 2) := by
@@ -84,9 +83,8 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
         · exact .inr ⟨a, b, ⟨ha, hb⟩, by omega⟩
         · obtain ⟨k, hk, h3⟩ := h h2
           exact .inl ⟨a, b, k, ⟨ha, hb, hk⟩, by omega⟩
-    have hle := (card_le_card hsub).trans ((card_union_le _ _).trans
-      (add_le_add card_image_le card_image_le))
-    simpa [B, Nat.card_Icc, card_product, hcard] using hle
+    simpa [B, Nat.card_Icc, card_product, hcard, pow_succ'] using
+      (card_le_card hsub).trans ((card_union_le _ _).trans (add_le_add card_image_le card_image_le))
   rcases hc0 : c with _ | d
   · simp [hc0, g, greedySidon, greedySidon.aux] at hlt; omega
   have hnat : n ≤ (3 * (d + 1)) ^ 3 := by
@@ -94,6 +92,5 @@ theorem OMA.solution : type_of% @Erdos340.erdos_340.variants.third := by
     ring_nf at h1 ⊢
     omega
   rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity), one_div,
-    Real.rpow_inv_le_iff_of_pos (by positivity) (by positivity) (by norm_num),
-    show (3 : ℝ) = (3 : ℕ) by norm_num, Real.rpow_natCast]
+    Real.rpow_inv_le_iff_of_pos (by positivity) (by positivity) (by norm_num)]
   exact_mod_cast hnat
