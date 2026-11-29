@@ -1,17 +1,12 @@
 import FormalConjectures.OEIS.«396843»
 
-/-! Retain an integral witness for the epsilon-defined series, then compare the
-low coefficients of its defining equation with explicit normalized truncations. -/
-
 namespace A396843Proof
 open PowerSeries
 noncomputable section
 variable {R : Type*} [CommRing R]
 
-/-- The inner argument in Hanna's functional equation. -/
 def argument (f : PowerSeries R) : PowerSeries R := X * f - 3 * X * f ^ 2
 
-/-- The left side of Hanna's functional equation. -/
 def output (f : PowerSeries R) : PowerSeries R := f.subst (argument f)
 
 lemma argument_constant (f : PowerSeries R) : constantCoeff (argument f) = 0 := by
@@ -36,21 +31,12 @@ lemma pow_difference_dvd {u v : PowerSeries R} {e k : ℕ}
     (hu : (X : PowerSeries R) ^ 2 ∣ u) (hv : (X : PowerSeries R) ^ 2 ∣ v)
     (he : (X : PowerSeries R) ^ e ∣ u - v) (hk : 2 ≤ k) :
     (X : PowerSeries R) ^ (e + 2) ∣ u ^ k - v ^ k := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
-  induction k with
-  | zero =>
-      have h := mul_dvd_mul he (dvd_add hu hv)
-      rw [← pow_add] at h
-      convert h using 1
-      all_goals ring
-  | succ k ih =>
-      have hvk : X ^ 2 ∣ v ^ (k + 2) := hv.trans (dvd_pow_self v (by omega))
-      have hsecond : X ^ (e + 2) ∣ (u - v) * v ^ (k + 2) := by
-        simpa only [pow_add] using mul_dvd_mul he hvk
-      have h := dvd_add (dvd_mul_of_dvd_right ih u) hsecond
-      convert h using 1
-      all_goals ring
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hk
+  rw [pow_add]
+  convert dvd_add (mul_dvd_mul (he.trans (sub_dvd_pow_sub_pow u v (j + 1))) hu)
+    (mul_dvd_mul he (hv.trans (dvd_pow_self v j.succ_ne_zero))) using 1
+  simp only [pow_succ]
+  ring
 
 lemma subst_outer_dvd {f g u : PowerSeries R} {d : ℕ}
     (hu : constantCoeff u = 0) (hu2 : (X : PowerSeries R) ^ 2 ∣ u)
@@ -87,8 +73,6 @@ lemma subst_tail_dvd {f u v : PowerSeries R} {e : ℕ}
   simp only [map_sub] at h ⊢
   linear_combination h
 
-/-- Changing a normalized input in degree $d$ changes its output in degree $d+1$
-by the same amount, with error divisible by $X^{d+2}$. -/
 lemma output_linearization {f g : PowerSeries R} {d : ℕ} (hd : 2 ≤ d)
     (hf : constantCoeff f = 0) (hg : constantCoeff g = 0) (hf1 : coeff 1 f = 1)
     (h : (X : PowerSeries R) ^ d ∣ f - g) :
@@ -115,13 +99,6 @@ lemma output_linearization {f g : PowerSeries R} {d : ℕ} (hd : 2 ≤ d)
   convert dvd_add (dvd_add hi' ho') hb using 1
   all_goals (dsimp [output]; ring)
 
-lemma normalized_difference {f g : PowerSeries R}
-    (h0 : constantCoeff f = constantCoeff g) (h1 : coeff 1 f = coeff 1 g) :
-    (X : PowerSeries R) ^ 2 ∣ f - g := by
-  apply X_pow_dvd_iff.mpr
-  intro n hn
-  interval_cases n <;> simp_all [coeff_zero_eq_constantCoeff]
-
 lemma output_congr {f g : PowerSeries R} {d : ℕ} (hd : 2 ≤ d)
     (hf : constantCoeff f = 0) (hg : constantCoeff g = 0) (hf1 : coeff 1 f = 1)
     (h : (X : PowerSeries R) ^ d ∣ f - g) :
@@ -133,14 +110,7 @@ lemma output_congr {f g : PowerSeries R} {d : ℕ} (hd : 2 ≤ d)
   convert dvd_add ht' hs using 1
   all_goals ring
 
-lemma output_next {f g : PowerSeries R} {d : ℕ} (hd : 2 ≤ d)
-    (hf : constantCoeff f = 0) (hg : constantCoeff g = 0) (hf1 : coeff 1 f = 1)
-    (h : (X : PowerSeries R) ^ d ∣ f - g) :
-    coeff (d + 1) (output f) - coeff (d + 1) (output g) = coeff d f - coeff d g := by
-  have ht := X_pow_dvd_iff.mp (output_linearization hd hf hg hf1 h) (d + 1) (by omega)
-  simpa only [map_sub, coeff_succ_X_mul, sub_eq_zero] using ht
-
-/-- The division-free correction sequence, beginning with $X$. -/
+/-- Correct one coefficient at a time, beginning with X. -/
 def stage : ℕ → PowerSeries R
   | 0 => X
   | n + 1 => stage n - monomial (n + 2) (coeff (n + 3) (output (stage n)))
@@ -208,7 +178,6 @@ lemma stage_stable {m n k : ℕ} (hmn : m ≤ n) (hk : k < m + 2) :
   | succ n hmn ih =>
       exact (coeff_eq_of_dvd (stage_change n) (by omega)).trans ih
 
-/-- The integral series obtained by stabilizing each coefficient. -/
 def series : PowerSeries R := mk fun n => coeff n (stage n)
 
 lemma series_approximation (n : ℕ) :
@@ -225,7 +194,6 @@ lemma series_approximation (n : ℕ) :
 @[simp] lemma series_linear : coeff 1 (series : PowerSeries R) = 1 := by
   simpa using coeff_eq_of_dvd (series_approximation (R := R) 0) (by omega : 1 < 0 + 2)
 
-/-- Existence of an integral solution of the OEIS generating-function equation. -/
 theorem series_equation : output (series : PowerSeries R) = X ^ 2 := by
   ext n
   have h := output_congr (R := R) (by omega : 2 ≤ n + 2) series_constant (stage_constant n)
@@ -236,89 +204,50 @@ theorem series_equation : output (series : PowerSeries R) = X ^ 2 := by
 end
 end A396843Proof
 
+open PowerSeries Finset A396843Proof in
+theorem OMA.coeff_value (A : PowerSeries ℤ) (h0 : constantCoeff A = 0)
+    (h1 : coeff 1 A = 1)
+    (h : A.subst (argument A) = X ^ 2) :
+    coeff 5 A = 975 := by
+  let B := argument A
+  have bd : (X : PowerSeries ℤ)^2 ∣ B := argument_dvd h0
+  have bs : HasSubst B := argument_hasSubst A
+  have b0 := X_pow_dvd_iff.mp bd 0 (by decide)
+  have b1 := X_pow_dvd_iff.mp bd 1 (by decide)
+  have shift (n : ℕ) : coeff (n+1) B = coeff n A - 3 * coeff n (A*A) := by
+    have fac : B = X * (A - C 3 * (A*A)) := by simp [B,argument,pow_two]; ring
+    rw [fac]
+    simpa [coeff_C_mul] using coeff_X_pow_mul (A - C 3 * (A*A)) 1 n
+  have van (d n : ℕ) (hn : n < 2*d) : coeff n (B^d) = 0 := by
+    have hd := pow_dvd_pow_of_dvd bd d
+    rw [← pow_mul] at hd
+    exact X_pow_dvd_iff.mp hd n hn
+  have rcoeff (n : ℕ) (hn : 2<n) :
+      ∑ d ∈ range (n/2+1), coeff d A * coeff n (B^d) = 0 := by
+    have eq := congrArg (coeff n) h
+    rw [coeff_subst' bs, finsum_eq_sum_of_support_subset _ (s := range (n/2+1))] at eq
+    · simpa [coeff_X_pow, Nat.ne_of_gt hn] using eq
+    · intro d hd
+      simp only [Finset.mem_coe, mem_range]
+      by_contra ht
+      exact hd (by simp [van d n (by omega)])
+  have a0 : coeff 0 A = 0 := by simpa [coeff_zero_eq_constantCoeff_apply] using h0
+  have e3 := rcoeff 3 (by decide)
+  have e4 := rcoeff 4 (by decide)
+  have e5 := rcoeff 5 (by decide)
+  have e6 := rcoeff 6 (by decide)
+  norm_num [sum_range_succ,pow_succ,shift,coeff_mul,Nat.antidiagonal_succ,Nat.antidiagonal_zero,
+    a0,h1,b0,b1,coeff_zero_eq_constantCoeff_apply,h0] at e3 e4 e5 e6
+  have a2 : coeff 2 A = 3 := by omega
+  have a3 : coeff 3 A = 15 := by omega
+  norm_num [a2,a3] at e5 e6
+  have a4 : coeff 4 A = 117 := by omega
+  norm_num [a4] at e6
+  omega
+
 open PowerSeries A396843Proof in
 theorem OMA.solution : type_of% @OeisA396843.a_5 := by
   have hs : OeisA396843.SourceEquation OeisA396843.series :=
     Classical.epsilon_spec (show ∃ A, OeisA396843.SourceEquation A from
       ⟨series, series_constant, series_linear, series_equation⟩)
-  have he : output OeisA396843.series = X ^ 2 := hs.2.2
-  have h2 : coeff 2 OeisA396843.series = 3 := by
-    have hx : output (X : PowerSeries ℤ) = X ^ 2 - 3 * X ^ 3 := by
-      rw [output, subst_X (argument_hasSubst _)]
-      dsimp [argument]
-      ring
-    have h := output_next (d := 2) (by decide) hs.1
-      (by simp : constantCoeff (X : PowerSeries ℤ) = 0) hs.2.1
-      (normalized_difference (by simpa using hs.1) (by simpa using hs.2.1))
-    rw [he, hx] at h
-    norm_num at h
-    simpa [coeff_X, coeff_mul_X_pow', map_ofNat] using h.symm
-  have h3 : coeff 3 OeisA396843.series = 15 := by
-    let P : PowerSeries ℤ := X + C 3 * X ^ 2
-    have hd : (X : PowerSeries ℤ) ^ 3 ∣ OeisA396843.series - P := by
-      apply X_pow_dvd_iff.2
-      intro n hn
-      interval_cases n <;>
-        simp only [P, map_sub, map_add, coeff_X, coeff_C_mul_X_pow,
-          coeff_zero_eq_constantCoeff_apply, hs.1, hs.2.1, h2] <;> norm_num
-    have hpout : output P = argument P + C 3 * argument P ^ 2 := by
-      change (X + C (3 : ℤ) * X ^ 2).subst (argument P) = _
-      rw [subst_add (argument_hasSubst _), subst_mul (argument_hasSubst _),
-        subst_pow (argument_hasSubst _), subst_X (argument_hasSubst _), subst_C]
-      rfl
-    have hp : coeff 4 (output P) = -15 := by
-      rw [hpout]
-      conv_lhs => arg 2; simp only [P, argument, map_ofNat]; ring_nf
-      norm_num [coeff_mul_X_pow', coeff_X_pow_mul', coeff_X, map_ofNat]
-    have h := output_next (d := 3) (by decide) hs.1
-      (by simp [P] : constantCoeff P = 0) hs.2.1 hd
-    rw [he, hp] at h
-    simp only [P, map_add, coeff_X, coeff_X_pow, coeff_C_mul_X_pow] at h
-    norm_num at h
-    simpa using h.symm
-  have h4 : coeff 4 OeisA396843.series = 117 := by
-    let P : PowerSeries ℤ := X + C 3 * X ^ 2 + C 15 * X ^ 3
-    have hd : (X : PowerSeries ℤ) ^ 4 ∣ OeisA396843.series - P := by
-      apply X_pow_dvd_iff.2
-      intro n hn
-      interval_cases n <;>
-        simp only [P, map_sub, map_add, coeff_X, coeff_C_mul_X_pow,
-          coeff_zero_eq_constantCoeff_apply, hs.1, hs.2.1, h2, h3] <;> norm_num
-    have hpout : output P = argument P + C 3 * argument P ^ 2 + C 15 * argument P ^ 3 := by
-      change (X + C (3 : ℤ) * X ^ 2 + C 15 * X ^ 3).subst (argument P) = _
-      simp only [subst_add (argument_hasSubst _), subst_mul (argument_hasSubst _),
-        subst_pow (argument_hasSubst _), subst_X (argument_hasSubst _), subst_C]
-      rfl
-    have hp : coeff 5 (output P) = -117 := by
-      rw [hpout]
-      conv_lhs => arg 2; simp only [P, argument, map_ofNat]; ring_nf
-      norm_num [coeff_mul_X_pow', coeff_X_pow_mul', coeff_X, map_ofNat]
-    have h := output_next (d := 4) (by decide) hs.1
-      (by simp [P] : constantCoeff P = 0) hs.2.1 hd
-    rw [he, hp] at h
-    simp only [P, map_add, coeff_X, coeff_X_pow, coeff_C_mul_X_pow] at h
-    norm_num at h
-    simpa using h.symm
-  let P : PowerSeries ℤ := X + C 3 * X ^ 2 + C 15 * X ^ 3 + C 117 * X ^ 4
-  have hd : (X : PowerSeries ℤ) ^ 5 ∣ OeisA396843.series - P := by
-    apply X_pow_dvd_iff.2
-    intro n hn
-    interval_cases n <;>
-      simp only [P, map_sub, map_add, coeff_X, coeff_C_mul_X_pow,
-        coeff_zero_eq_constantCoeff_apply, hs.1, hs.2.1, h2, h3, h4] <;> norm_num
-  have hpout : output P = argument P + C 3 * argument P ^ 2 +
-      C 15 * argument P ^ 3 + C 117 * argument P ^ 4 := by
-    change (X + C (3 : ℤ) * X ^ 2 + C 15 * X ^ 3 + C 117 * X ^ 4).subst (argument P) = _
-    simp only [subst_add (argument_hasSubst _), subst_mul (argument_hasSubst _),
-      subst_pow (argument_hasSubst _), subst_X (argument_hasSubst _), subst_C]
-    rfl
-  have hp : coeff 6 (output P) = -975 := by
-    rw [hpout]
-    conv_lhs => arg 2; simp only [P, argument, map_ofNat]; ring_nf
-    norm_num [coeff_mul_X_pow', coeff_X_pow_mul', coeff_X, map_ofNat]
-  have h := output_next (d := 5) (by decide) hs.1
-    (by simp [P] : constantCoeff P = 0) hs.2.1 hd
-  rw [he, hp] at h
-  simp only [P, map_add, coeff_X, coeff_X_pow, coeff_C_mul_X_pow] at h
-  norm_num at h
-  simpa [OeisA396843.a] using h.symm
+  exact OMA.coeff_value _ hs.1 hs.2.1 hs.2.2
