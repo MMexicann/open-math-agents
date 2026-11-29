@@ -14,9 +14,6 @@ theorem OMA.solution : type_of% @Erdos292.erdos_292.variants.mul := by
       exact ⟨this.1, this.2.trans (le hn)⟩
     · obtain ⟨b, hb, rfl⟩ := mem_image.1 ha
       exact ⟨by have := le hb; omega, Nat.mul_le_mul_left m (mem_Icc.1 (hT hb)).2⟩
-  · rw [sum_union (disjoint_left.2 fun a ha hb => by
-      obtain ⟨hne, ha⟩ := mem_erase.1 ha
-      obtain ⟨b, hb', rfl⟩ := mem_image.1 hb
-      have := (mem_Icc.1 (hS ha)).2; have := le hb'; omega),
+  · rw [sum_union (disjoint_left.2 (by grind only [mem_erase, mem_image, mem_Icc, subset_iff])),
       sum_erase_eq_sub hm, sum_image fun _ _ _ _ => mul_left_cancel₀ (by omega)]
     simp [one_div, ← sum_mul] at h k ⊢; rw [h, k]; ring
