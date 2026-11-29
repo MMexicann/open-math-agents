@@ -14,9 +14,10 @@ namespace BosznayProof
 
 def encode (k i : ℕ) : ℕ := (k ^ 3 + 1) * i + i ^ 2
 
-theorem encode_strictMono (k : ℕ) : StrictMono (encode k) := fun i j h => by
+theorem encode_strictMono (k : ℕ) : StrictMono (encode k) := by
+  intro i j h
   unfold encode
-  exact add_lt_add_of_lt_of_le (Nat.mul_lt_mul_of_pos_left h (Nat.zero_lt_succ _)) (pow_le_pow_left' h.le 2)
+  gcongr
 
 theorem moments {k j : ℕ} {T : Finset ℕ} (hj : j ≤ k) (hT : T ⊆ Icc 1 k)
     (heq : (∑ i ∈ T, encode k i) = T.card * encode k j) :
@@ -28,11 +29,9 @@ theorem moments {k j : ℕ} {T : Finset ℕ} (hj : j ≤ k) (hT : T ⊆ Icc 1 k)
     (sum_le_card_nsmul T _ (k ^ 2) fun i hi => pow_le_pow_left' (mem_Icc.1 (hT hi)).2 2).trans
       (by rw [smul_eq_mul, pow_succ' k 2]; exact Nat.mul_le_mul_right _ hcard)
   simp only [encode, sum_add_distrib] at heq
-  rw [← mul_sum T (fun i => i) (k ^ 3 + 1), Nat.mul_add, show T.card * ((k ^ 3 + 1) * j) =
-    (k ^ 3 + 1) * (T.card * j) by ring] at heq
-  have hs := congrArg (fun n : ℕ => n % (k ^ 3 + 1)) heq
-  change ((_ + ∑ i ∈ T, i ^ 2) % (k ^ 3 + 1)) = ((_ + T.card * j ^ 2) % (k ^ 3 + 1)) at hs
-  rw [Nat.mul_add_mod, Nat.mul_add_mod, Nat.mod_eq_of_lt (Nat.lt_succ_of_le hsum_sq),
+  rw [← mul_sum, Nat.mul_add, mul_left_comm T.card (k ^ 3 + 1)] at heq
+  have hs := congrArg (· % (k ^ 3 + 1)) heq
+  simp only [Nat.mul_add_mod, Nat.mod_eq_of_lt (Nat.lt_succ_of_le hsum_sq),
     Nat.mod_eq_of_lt (Nat.lt_succ_of_le hj_sq)] at hs
   refine ⟨?_, hs⟩
   rw [hs] at heq
@@ -91,10 +90,9 @@ theorem OMA.solution : type_of% @Erdos186.erdos_186.variants.bosznay := by
     rw [hrd, ← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
     norm_num
   have hr4 : 4 ≤ r := by
-    by_contra h
-    have := pow_lt_pow_left₀ (not_le.1 h) hr (by norm_num : (4 : ℕ) ≠ 0)
-    have : (256 : ℝ) ≤ N := by exact_mod_cast hN
-    linarith [show (4 : ℝ) ^ 4 = 256 by norm_num]
+    refine le_of_pow_le_pow_left₀ (n := 4) (by decide) hr ?_
+    rw [hr_pow]
+    exact_mod_cast hN
   have hk : 1 ≤ ⌊r / 2⌋₊ := Nat.le_floor (by norm_num; linarith)
   have h2 := Nat.floor_le (show 0 ≤ r / 2 by positivity)
   have h3 := Nat.lt_floor_add_one (r / 2)
