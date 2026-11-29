@@ -1,178 +1,223 @@
 import OMAStatements.S_mo_172341
 
-namespace SeparatedExample
+/-! The integer span of prime reciprocals has finite residue fibers and is
+separated for every maximal ideal, but no finite list of generators. -/
+-- Credit: @Mmexicann (agent: Codex, model: GPT-6)
 
-def gen (q : Nat.Primes) : ℚ := 1 / (q.val : ℚ)
+open scoped Pointwise
 
-def group : Submodule ℤ ℚ := Submodule.span ℤ (Set.range gen)
+namespace MO172341
 
-lemma gen_mem (q : Nat.Primes) : gen q ∈ group := Submodule.subset_span ⟨q, rfl⟩
+noncomputable def reciprocal (q : Nat.Primes) : ℚ := (q.val : ℚ)⁻¹
 
-lemma int_jacobson : IsJacobsonRing ℤ := by
-  apply isJacobsonRing_iff_prime_eq.mpr
-  intro I hi
-  by_cases e : I = ⊥
-  · subst I
-    apply le_antisymm _ bot_le
-    intro x hx
-    have hu := Int.isUnit_iff.mp (Ideal.mem_jacobson_bot.mp hx (2*x))
-    change x = 0
-    rcases hu with h | h <;> nlinarith [sq_nonneg x]
-  · let := hi.isMaximal_of_ne_bot e
-    exact Ideal.jacobson_eq_self_of_isMaximal
+noncomputable def primeReciprocalSpan : Submodule ℤ ℚ :=
+  Submodule.span ℤ (Set.range reciprocal)
 
-lemma prime_presentation (I : Ideal ℤ) (h : I.IsMaximal) :
-    ∃ p : Nat.Primes, I = Ideal.span {(p.val : ℤ)} := by
-  let := h
-  refine ⟨⟨I.absNorm, (Int.prime_absNorm _).mpr ?_⟩, (Int.ideal_span_absNorm_eq_self _).symm⟩
-  exact (Ideal.prime_iff_isPrime (Ideal.IsMaximal.ne_bot_of_isIntegral_int I)).mpr h.isPrime
+private def normBall (p : ℕ) [Fact p.Prime] (c : ℚ) (hc : 0 ≤ c) :
+    Submodule ℤ ℚ where
+  carrier := {x | padicNorm p x ≤ c}
+  zero_mem' := by simpa using hc
+  add_mem' := fun hx hy => padicNorm.nonarchimedean.trans (max_le hx hy)
+  smul_mem' := by
+    intro r x hx
+    change padicNorm p ((r : ℚ) * x) ≤ c
+    rw [padicNorm.mul]
+    exact (mul_le_of_le_one_left (padicNorm.nonneg x) (padicNorm.of_int r)).trans hx
 
-def ball (p : ℕ) [Fact p.Prime] (r : ℚ) (hr : 0 ≤ r) : Submodule ℤ ℚ where
-  carrier := {x | padicNorm p x ≤ r}
-  zero_mem' := by simpa only [Set.mem_ofPred_eq, padicNorm.zero] using hr
-  add_mem' ha hb := padicNorm.nonarchimedean.trans (max_le ha hb)
-  smul_mem' z x hx := by
-    change padicNorm p (z • x) ≤ r
-    rw [zsmul_eq_mul, padicNorm.mul]
-    exact (mul_le_of_le_one_left (padicNorm.nonneg _) (padicNorm.of_int z)).trans hx
+private theorem norm_reciprocal_eq (p q : Nat.Primes) :
+    padicNorm p.val (reciprocal q) = if p = q then (p.val : ℚ) else 1 := by
+  let _ : Fact p.val.Prime := ⟨p.property⟩
+  let _ : Fact q.val.Prime := ⟨q.property⟩
+  rw [reciprocal, ← one_div, padicNorm.div, padicNorm.one]
+  split_ifs with hpq
+  · subst q
+    simp
+  · have hv : p.val ≠ q.val := fun h => hpq (Subtype.ext h)
+    simp [padicNorm.padicNorm_of_prime_of_ne hv]
 
-lemma norm_same (p : Nat.Primes) : padicNorm p.val (gen p) = p.val := by
-  let : Fact p.val.Prime := ⟨p.property⟩
-  simp only [gen, padicNorm.div, padicNorm.one, padicNorm.padicNorm_p_of_prime, div_inv_eq_mul,
-    one_mul]
+private theorem norm_primeReciprocalSpan (p : Nat.Primes) {x : ℚ}
+    (hx : x ∈ primeReciprocalSpan) : padicNorm p.val x ≤ (p.val : ℚ) := by
+  let _ : Fact p.val.Prime := ⟨p.property⟩
+  have hp : 1 ≤ (p.val : ℚ) := by exact_mod_cast p.property.one_le
+  have hle : primeReciprocalSpan ≤ normBall p.val _ (zero_le_one.trans hp) := by
+    refine Submodule.span_le.mpr ?_
+    rintro _ ⟨q, rfl⟩
+    change padicNorm p.val (reciprocal q) ≤ (p.val : ℚ)
+    rw [norm_reciprocal_eq]
+    split_ifs
+    · exact le_rfl
+    · exact hp
+  exact hle hx
 
-lemma norm_other {p q : Nat.Primes} (h : p ≠ q) : padicNorm p.val (gen q) = 1 := by
-  let : Fact p.val.Prime := ⟨p.property⟩
-  let : Fact q.val.Prime := ⟨q.property⟩
-  simp only [gen, padicNorm.div, padicNorm.one,
-    padicNorm.padicNorm_of_prime_of_ne (Subtype.coe_ne_coe.mpr h), div_one]
-
-lemma norm_bound (p : Nat.Primes) {x : ℚ} (hx : x ∈ group) : padicNorm p.val x ≤ p.val := by
-  let : Fact p.val.Prime := ⟨p.property⟩
-  apply (show group ≤ ball p.val p.val (by positivity) from ?_) hx
-  apply Submodule.span_le.mpr
-  rintro _ ⟨q, rfl⟩
-  change padicNorm p.val (gen q) ≤ p.val
-  rcases eq_or_ne p q with rfl | h
-  · exact (norm_same _).le
-  · rw [norm_other h]
-    exact_mod_cast p.property.one_le
-
-lemma nonfinite : ¬ Module.Finite ℤ group := by
-  classical
-  intro hf
-  obtain ⟨s, hs, he⟩ := (Submodule.fg_span_iff_fg_span_finset_subset _).mp
-    (Module.Finite.iff_fg.mp hf)
-  have hinj : Function.Injective gen := by
-    intro a b hab
-    apply Subtype.ext
-    have heq : (a.val : ℚ) = b.val := by simpa [gen, one_div] using hab
-    exact_mod_cast heq
-  have hfin := s.finite_toSet.preimage hinj.injOn
-  obtain ⟨p, hp⟩ := Infinite.exists_notMem_finset hfin.toFinset
-  have hps : gen p ∉ s := fun h => hp (hfin.mem_toFinset.mpr h)
-  let : Fact p.val.Prime := ⟨p.property⟩
-  have hle : Submodule.span ℤ (s : Set ℚ) ≤ ball p.val 1 (by norm_num) := by
-    apply Submodule.span_le.mpr
-    intro x hx
-    obtain ⟨q, rfl⟩ := hs hx
-    exact (norm_other (p := p) (q := q) (fun e => hps (e ▸ hx))).le
-  have hg : gen p ∈ Submodule.span ℤ (s : Set ℚ) := he ▸ gen_mem p
-  have hbad : padicNorm p.val (gen p) ≤ 1 := hle hg
-  rw [norm_same] at hbad
-  exact (not_le.mpr p.property.one_lt) (by exact_mod_cast hbad)
-
-lemma separated (p : Nat.Primes) : IsHausdorff (Ideal.span {(p.val : ℤ)}) group := by
-  let : Fact p.val.Prime := ⟨p.property⟩
-  constructor
+theorem separated_at_prime (p : ℕ) (hp : p.Prime) :
+    IsHausdorff (Ideal.span ({(p : ℤ)} : Set ℤ)) primeReciprocalSpan := by
+  let _ : Fact p.Prime := ⟨hp⟩
+  rw [isHausdorff_iff]
   intro x hx
   apply Subtype.ext
   change (x : ℚ) = 0
-  by_contra hn
-  have hnorm := lt_of_le_of_ne (padicNorm.nonneg (p := p.val) (x : ℚ))
-    (Ne.symm (padicNorm.nonzero hn))
-  have hpos : 0 < (p.val : ℚ) := by exact_mod_cast p.property.pos
-  obtain ⟨n, hlt⟩ := exists_pow_lt_of_lt_one (div_pos hnorm hpos)
-    (padicNorm.padicNorm_p_lt_one p.property.one_lt)
-  have hmem := SModEq.zero.mp (hx n)
-  rw [Ideal.span_singleton_pow, Submodule.ideal_span_singleton_smul,
-    Submodule.mem_smul_pointwise_iff_exists] at hmem
-  obtain ⟨y, _, hy⟩ := hmem
-  have hev := congrArg (fun a : group => (a : ℚ)) hy
-  change (((p.val : ℤ) ^ n) • (y : ℚ)) = (x : ℚ) at hev
-  rw [zsmul_eq_mul, Int.cast_pow, Int.cast_natCast] at hev
-  have hpow (k : ℕ) : padicNorm p.val ((p.val : ℚ)^k) = (padicNorm p.val p.val)^k := by
+  by_contra hne
+  have hpos : 0 < padicNorm p (x : ℚ) :=
+    lt_of_le_of_ne (padicNorm.nonneg _) (padicNorm.nonzero hne).symm
+  have hpq : 0 < (p : ℚ) := by exact_mod_cast hp.pos
+  obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one (div_pos hpos hpq)
+    (padicNorm.padicNorm_p_lt_one_of_prime (p := p))
+  have hxmem := SModEq.zero.1 (hx n)
+  rw [Ideal.span_singleton_pow, Submodule.ideal_span_singleton_smul] at hxmem
+  obtain ⟨y, -, hy⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).1 hxmem
+  have hxy : (p : ℚ) ^ n * (y : ℚ) = (x : ℚ) := by
+    have hcast := congrArg (fun z : primeReciprocalSpan => (z : ℚ)) hy
+    change (((p : ℤ) ^ n : ℤ) : ℚ) * (y : ℚ) = (x : ℚ) at hcast
+    exact_mod_cast hcast
+  have hpow (k : ℕ) : padicNorm p ((p : ℚ) ^ k) = (padicNorm p (p : ℚ)) ^ k := by
     induction k with
-    | zero => simp only [pow_zero, padicNorm.one]
-    | succ k ih => rw [pow_succ, padicNorm.mul, ih, pow_succ]
-  have hb : padicNorm p.val (x : ℚ) ≤ (padicNorm p.val p.val)^n * (p.val : ℚ) := by
-    rw [← hev, padicNorm.mul, hpow]
-    exact mul_le_mul_of_nonneg_left (norm_bound p y.property)
-      (pow_nonneg (padicNorm.nonneg _) n)
-  exact (not_lt.mpr hb) ((lt_div_iff₀ hpos).mp hlt)
+    | zero => simp
+    | succ k ih => simp only [pow_succ, padicNorm.mul, ih]
+  have hnorm : padicNorm p (x : ℚ) ≤ (padicNorm p (p : ℚ)) ^ n * (p : ℚ) := by
+    rw [← hxy, padicNorm.mul, hpow]
+    exact mul_le_mul_of_nonneg_left
+      (norm_primeReciprocalSpan (⟨p, hp⟩ : Nat.Primes) y.property)
+      (pow_nonneg (padicNorm.nonneg _) _)
+  exact (not_lt_of_ge hnorm) ((lt_div_iff₀ hpq).1 hn)
 
-lemma residue_rep (p : Nat.Primes) {x : ℚ} (hx : x ∈ group) :
-    ∃ k : ℤ, ∃ y ∈ group, x = k • gen p + (p.val : ℤ) • y := by
-  induction hx using Submodule.span_induction with
-  | mem x hx =>
-    obtain ⟨q, rfl⟩ := hx
-    rcases eq_or_ne p q with rfl | h
-    · exact ⟨1, 0, group.zero_mem, by simp⟩
-    · have hc : IsCoprime (p.val : ℤ) (q.val : ℤ) :=
-        Int.isCoprime_iff_nat_coprime.mpr ((Nat.coprime_primes p.property q.property).mpr
-          (Subtype.coe_ne_coe.mpr h))
-      obtain ⟨a,b,hab⟩ := hc
-      refine ⟨0, a • gen q + b • gen p, group.add_mem (group.smul_mem _ (gen_mem q))
-        (group.smul_mem _ (gen_mem p)), ?_⟩
-      have hq : (q.val : ℚ) ≠ 0 := by exact_mod_cast q.property.ne_zero
-      have hp : (p.val : ℚ) ≠ 0 := by exact_mod_cast p.property.ne_zero
-      have eqr : (a : ℚ) * p.val + b * q.val = 1 := by exact_mod_cast hab
-      simp only [zero_smul, zero_add, zsmul_eq_mul, Int.cast_natCast, gen]
-      field_simp
-      linear_combination -eqr
-  | zero => exact ⟨0, 0, group.zero_mem, by simp⟩
-  | add a b ha hb ia ib =>
-    obtain ⟨k,y,hy,ey⟩ := ia
-    obtain ⟨l,z,hz,ez⟩ := ib
-    exact ⟨k+l,y+z,group.add_mem hy hz, by rw [ey, ez, add_smul, smul_add]; abel⟩
-  | smul z x hx ih =>
-    obtain ⟨k,y,hy,ey⟩ := ih
-    exact ⟨z*k,z • y,group.smul_mem _ hy, by rw [ey,smul_add, mul_smul, smul_comm z (p.val : ℤ)]⟩
+theorem not_finite : ¬ Module.Finite ℤ primeReciprocalSpan := by
+  intro h
+  obtain ⟨s, hs, hspan⟩ :=
+    (Submodule.fg_span_iff_fg_span_finset_subset (R := ℤ) (Set.range reciprocal)).mp
+      (Module.Finite.iff_fg.mp h)
+  have hinj : Function.Injective reciprocal := by
+    intro a b h
+    apply Subtype.ext
+    have he : (a.val : ℚ) = (b.val : ℚ) := inv_injective h
+    exact_mod_cast he
+  obtain ⟨_, ⟨p, rfl⟩, hnot⟩ :=
+    (Set.infinite_range_of_injective hinj).exists_notMem_finset s
+  let _ : Fact p.val.Prime := ⟨p.property⟩
+  have hle : Submodule.span ℤ (s : Set ℚ) ≤ normBall p.val 1 (by norm_num) := by
+    refine Submodule.span_le.mpr ?_
+    intro x hx
+    obtain ⟨q, rfl⟩ := hs hx
+    have hpq : p ≠ q := by
+      intro he
+      subst q
+      exact hnot hx
+    change padicNorm p.val (reciprocal q) ≤ 1
+    simp [norm_reciprocal_eq, hpq]
+  have hm : reciprocal p ∈ Submodule.span ℤ (s : Set ℚ) := by
+    rw [← hspan]
+    exact Submodule.subset_span ⟨p, rfl⟩
+  have hpbound : padicNorm p.val (reciprocal p) ≤ 1 := hle hm
+  simp only [norm_reciprocal_eq] at hpbound
+  have hp1 : 1 < (p.val : ℚ) := by exact_mod_cast p.property.one_lt
+  exact (not_le_of_gt hp1) hpbound
 
-lemma finite_residue (p : Nat.Primes) :
-    Module.Finite (ℤ ⧸ Ideal.span {(p.val : ℤ)})
-      (group ⧸ Ideal.span {(p.val : ℤ)} • (⊤ : Submodule ℤ group)) := by
+private noncomputable def reciprocalGenerator (q : Nat.Primes) : primeReciprocalSpan :=
+  ⟨reciprocal q, Submodule.subset_span ⟨q, rfl⟩⟩
+
+private theorem fiber_finite (p : ℕ) (hp : p.Prime) :
+    Module.Finite (ℤ ⧸ Ideal.span ({(p : ℤ)} : Set ℤ))
+      (primeReciprocalSpan ⧸
+        (Ideal.span ({(p : ℤ)} : Set ℤ)) • (⊤ : Submodule ℤ primeReciprocalSpan)) := by
   classical
-  let N := Ideal.span {(p.val : ℤ)} • (⊤ : Submodule ℤ group)
-  let g : group := ⟨gen p, gen_mem p⟩
-  have : Module.Finite ℤ (group ⧸ N) := by
-    apply Module.finite_def.mpr
-    refine ⟨{N.mkQ g}, ?_⟩
-    rw [Finset.coe_singleton, Submodule.eq_top_iff']
-    intro t
-    obtain ⟨x,rfl⟩ := N.mkQ_surjective t
-    obtain ⟨k,y,hy,e⟩ := residue_rep p x.property
-    let z : group := ⟨y,hy⟩
-    have ex : x = k • g + (p.val : ℤ) • z := Subtype.ext e
-    have hn : (p.val : ℤ) • z ∈ N := by
-      dsimp [N]
-      rw [Submodule.ideal_span_singleton_smul]
-      exact Submodule.smul_mem_pointwise_smul _ _ _ Submodule.mem_top
-    have hz : N.mkQ ((p.val : ℤ) • z) = 0 := (Submodule.Quotient.mk_eq_zero _).mpr hn
-    apply Submodule.mem_span_singleton.mpr
-    exact ⟨k, by rw [ex, map_add, hz, add_zero, map_smul]⟩
-  exact Module.Finite.of_restrictScalars_finite ℤ _ _
+  let I : Ideal ℤ := Ideal.span ({(p : ℤ)} : Set ℤ)
+  let N : Submodule ℤ primeReciprocalSpan := I • ⊤
+  let P : Nat.Primes := ⟨p, hp⟩
+  have hp_mem : (p : ℤ) ∈ I := Ideal.subset_span rfl
+  have hp_zero (x : primeReciprocalSpan) : (p : ℤ) • N.mkQ x = 0 := by
+    rw [← map_smul, Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero]
+    exact Submodule.smul_mem_smul hp_mem Submodule.mem_top
+  have hgen_zero (q : Nat.Primes) (hq : q ≠ P) : N.mkQ (reciprocalGenerator q) = 0 := by
+    have heq : (q.val : ℤ) • reciprocalGenerator q = (p : ℤ) • reciprocalGenerator P := by
+      apply Subtype.ext
+      change (q.val : ℤ) • reciprocal q = (p : ℤ) • reciprocal P
+      simp [reciprocal, P, zsmul_eq_mul, q.property.ne_zero, hp.ne_zero]
+    have hq_zero : (q.val : ℤ) • N.mkQ (reciprocalGenerator q) = 0 := by
+      rw [← map_smul, heq, map_smul, hp_zero]
+    have hpq : p ≠ q.val := fun h => hq (Nat.Primes.coe_nat_injective h.symm)
+    have hcop : Nat.Coprime p q.val := (Nat.coprime_primes hp q.property).mpr hpq
+    have hb := Nat.gcd_eq_gcd_ab p q.val
+    rw [hcop.gcd_eq_one, Nat.cast_one] at hb
+    have hb' : (1 : ℤ) = Nat.gcdA p q.val * (p : ℤ) + Nat.gcdB p q.val * (q.val : ℤ) := by
+      simpa only [mul_comm] using hb
+    calc
+      N.mkQ (reciprocalGenerator q) = (1 : ℤ) • N.mkQ (reciprocalGenerator q) :=
+        (one_smul ℤ _).symm
+      _ = 0 := by rw [hb', add_smul, mul_smul, mul_smul, hp_zero, hq_zero, smul_zero, smul_zero, add_zero]
+  let G : primeReciprocalSpan ⧸ N := N.mkQ (reciprocalGenerator P)
+  let S : Submodule ℤ (primeReciprocalSpan ⧸ N) := Submodule.span ℤ {G}
+  have hmem (x : primeReciprocalSpan) : N.mkQ x ∈ S := by
+    obtain ⟨x, hx⟩ := x
+    refine Submodule.span_induction
+      (p := fun y hy => N.mkQ (⟨y, hy⟩ : primeReciprocalSpan) ∈ S) ?_ ?_ ?_ ?_ hx
+    · rintro _ ⟨q, rfl⟩
+      change N.mkQ (reciprocalGenerator q) ∈ S
+      by_cases hq : q = P
+      · subst q
+        exact Submodule.subset_span rfl
+      · rw [hgen_zero q hq]
+        exact S.zero_mem
+    · change N.mkQ 0 ∈ S
+      rw [map_zero]
+      exact S.zero_mem
+    · intro a b ha hb ha' hb'
+      change N.mkQ ((⟨a, ha⟩ : primeReciprocalSpan) + ⟨b, hb⟩) ∈ S
+      rw [map_add]
+      exact S.add_mem ha' hb'
+    · intro a x hx hx'
+      change N.mkQ (a • (⟨x, hx⟩ : primeReciprocalSpan)) ∈ S
+      rw [map_smul]
+      exact S.smul_mem a hx'
+  have hS : S = ⊤ := by
+    apply top_unique
+    intro z _
+    obtain ⟨x, rfl⟩ := N.mkQ_surjective z
+    exact hmem x
+  have : Module.Finite ℤ (primeReciprocalSpan ⧸ N) := by
+    refine ⟨⟨{G}, ?_⟩⟩
+    simpa only [Finset.coe_singleton] using hS
+  exact Module.Finite.of_restrictScalars_finite ℤ (ℤ ⧸ I) (primeReciprocalSpan ⧸ N)
 
-end SeparatedExample
+private theorem primeSpan_maximal (p : ℕ) (hp : p.Prime) :
+    (Ideal.span ({(p : ℤ)} : Set ℤ)).IsMaximal := by
+  exact (Nat.prime_iff_prime_int.mp hp).isMaximal_span_singleton
+
+private theorem maximal_eq_primeSpan (I : Ideal ℤ) (hI : I.IsMaximal) :
+    ∃ p : ℕ, p.Prime ∧ I = Ideal.span ({(p : ℤ)} : Set ℤ) := by
+  obtain rfl | h := Ideal.isPrime_int_iff.mp hI.isPrime
+  · have h₂ := primeSpan_maximal 2 Nat.prime_two
+    have he := hI.eq_of_le h₂.ne_top (bot_le : (⊥ : Ideal ℤ) ≤ Ideal.span {(2 : ℤ)})
+    exact False.elim ((Ideal.span_singleton_eq_bot.not.mpr (by norm_num : (2 : ℤ) ≠ 0)) he.symm)
+  · exact h
+
+private theorem integer_jacobson : IsJacobsonRing ℤ := by
+  refine isJacobsonRing_iff_prime_eq.mpr ?_
+  intro I hI
+  obtain rfl | ⟨p, hp, rfl⟩ := Ideal.isPrime_int_iff.mp hI
+  · refine le_antisymm ?_ Ideal.le_jacobson
+    intro x hx
+    rw [Ideal.mem_bot]
+    by_contra hx0
+    obtain ⟨q, hq, hprime⟩ := Nat.exists_infinite_primes (x.natAbs + 1)
+    have hmem : x ∈ Ideal.span {(q : ℤ)} :=
+      Ideal.mem_sInf.mp hx ⟨bot_le, primeSpan_maximal q hprime⟩
+    have hd : q ∣ x.natAbs := Int.natCast_dvd.mp (Ideal.mem_span_singleton.mp hmem)
+    have hle := Nat.le_of_dvd (Int.natAbs_pos.mpr hx0) hd
+    omega
+  · let _ := primeSpan_maximal p hp
+    exact Ideal.jacobson_eq_self_of_isMaximal
+
+end MO172341
+
+open MO172341
 
 theorem OMA.solution : type_of% @OMA.S_mo_172341.main := by
-  intro H
-  let : IsJacobsonRing ℤ := SeparatedExample.int_jacobson
-  apply SeparatedExample.nonfinite
-  apply H ℤ SeparatedExample.group
+  intro h
+  let _ : IsJacobsonRing ℤ := integer_jacobson
+  apply MO172341.not_finite
+  apply h ℤ primeReciprocalSpan
   · intro m hm
-    obtain ⟨p,rfl⟩ := SeparatedExample.prime_presentation m hm
-    exact SeparatedExample.separated p
+    obtain ⟨p, hp, rfl⟩ := maximal_eq_primeSpan m hm
+    exact separated_at_prime p hp
   · intro m hm
-    obtain ⟨p,rfl⟩ := SeparatedExample.prime_presentation m hm
-    exact SeparatedExample.finite_residue p
+    obtain ⟨p, hp, rfl⟩ := maximal_eq_primeSpan m hm
+    exact fiber_finite p hp
