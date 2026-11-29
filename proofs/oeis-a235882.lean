@@ -127,68 +127,50 @@ lemma W_succ (n : ℕ) (r : Row) :
     ext g
     by_cases hg : g 0 = s <;> simp [hg, hr]
 
-/-! The median condition says each color occurs an even number of times.
-The three colors embed in the two-bit group, so successor rows differ by
-one fixed XOR translation. A row can use any translation that avoids the
-fourth vector, and translations preserve the number of colors in a row. -/
+/-! Encode the three colors in `ZMod 2 × ZMod 2`. Successor rows differ by a
+fixed translation, with exactly one forbidden offset per used color. -/
 
-private abbrev Bits := Bool × Bool
+private abbrev Colors := ZMod 2 × ZMod 2
 
-private def xor2 (u v : Bits) : Bits := (u.1 != v.1, u.2 != v.2)
+private def pack (c : Fin 3) : Colors := (if c = 1 then 1 else 0, if c = 2 then 1 else 0)
 
-private def pack (c : Fin 3) : Bits := (c == 1, c == 2)
+private def missing : Colors := (1, 1)
 
-private def missing : Bits := (true, true)
-
-private def unpack (v : Bits) : Fin 3 := if v.1 then 1 else if v.2 then 2 else 0
-
-private theorem xor_right (u v : Bits) : xor2 (xor2 u v) v = u :=
-  (by decide : ∀ u v, xor2 (xor2 u v) v = u) u v
-
-private theorem xor_left (u v : Bits) : xor2 u (xor2 u v) = v :=
-  (by decide : ∀ u v, xor2 u (xor2 u v) = v) u v
+private def unpack (v : Colors) : Fin 3 := if v.1 = 1 then 1 else if v.2 = 1 then 2 else 0
 
 private theorem pack_inj : Function.Injective pack := by decide
 
-private theorem pack_ne_missing (c : Fin 3) : pack c ≠ missing :=
-  (by decide : ∀ c, pack c ≠ missing) c
+private theorem pack_ne_missing : ∀ c, pack c ≠ missing := by decide
 
-private theorem pack_unpack (v : Bits) (h : v ≠ missing) : pack (unpack v) = v :=
-  (by decide : ∀ v, v ≠ missing → pack (unpack v) = v) v h
+private theorem pack_unpack : ∀ v, v ≠ missing → pack (unpack v) = v := by decide
 
-private theorem block_iff (p q r s : Fin 3) :
-    P p q r s ↔ xor2 (pack r) (pack p) = xor2 (pack s) (pack q) :=
-  (by decide : ∀ p q r s,
-    P p q r s ↔ xor2 (pack r) (pack p) = xor2 (pack s) (pack q)) p q r s
+private theorem block_iff : ∀ p q r s,
+    P p q r s ↔ pack r - pack p = pack s - pack q := by decide
 
 private theorem row_constant (r s : Row) : rowOK r s ↔
-    ∀ j, xor2 (pack (s j)) (pack (r j)) = xor2 (pack (s 0)) (pack (r 0)) := by
+    ∀ j, pack (s j) - pack (r j) = pack (s 0) - pack (r 0) := by
   constructor
   · intro h j
     induction j using Fin.induction with
     | zero => rfl
-    | succ i ih =>
-      exact ((block_iff _ _ _ _).1 (h i.castSucc i.succ rfl)).symm.trans ih
+    | succ i ih => exact ((block_iff _ _ _ _).1 (h i.castSucc i.succ rfl)).symm.trans ih
   · intro h j j' _
     exact (block_iff _ _ _ _).2 ((h j).trans (h j').symm)
 
-private def used (r : Row) : Finset Bits := univ.image fun j : Fin 7 => pack (r j)
+private def used (r : Row) : Finset Colors := univ.image fun j : Fin 7 => pack (r j)
 
-private def offsets (r : Row) : Finset Bits :=
-  univ \ (univ.image fun j : Fin 7 => xor2 missing (pack (r j)))
+private def offsets (r : Row) : Finset Colors := univ \ (used r).image (missing - ·)
 
-private theorem mem_offsets {r : Row} {v : Bits} :
-    v ∈ offsets r ↔ ∀ j, xor2 v (pack (r j)) ≠ missing := by
-  simp only [offsets, mem_sdiff, mem_univ, true_and, mem_image, not_exists]
-  apply forall_congr'
-  intro j
-  constructor <;> intro h he <;> apply h <;>
-    simpa only [xor_right] using (congrArg (fun u => xor2 u (pack (r j))) he).symm
+private theorem mem_offsets {r : Row} {v : Colors} :
+    v ∈ offsets r ↔ ∀ j, v + pack (r j) ≠ missing := by
+  simp only [offsets, used, image_image, Function.comp_apply, mem_sdiff, mem_image, mem_univ,
+    true_and, not_exists, sub_eq_iff_eq_add]
+  simp only [ne_comm]
 
-private def shift (r : Row) (v : Bits) : Row := fun j => unpack (xor2 v (pack (r j)))
+private def shift (r : Row) (v : Colors) : Row := fun j => unpack (v + pack (r j))
 
-private theorem pack_shift {r : Row} {v : Bits} (hv : v ∈ offsets r) (j : Fin 7) :
-    pack (shift r v j) = xor2 v (pack (r j)) := pack_unpack _ (mem_offsets.1 hv j)
+private theorem pack_shift {r : Row} {v : Colors} (hv : v ∈ offsets r) (j : Fin 7) :
+    pack (shift r v j) = v + pack (r j) := pack_unpack _ (mem_offsets.1 hv j)
 
 private def successors (r : Row) : Finset Row := univ.filter (rowOK r)
 
@@ -197,46 +179,31 @@ private theorem successors_image (r : Row) : successors r = (offsets r).image (s
   simp only [successors, mem_filter, mem_univ, true_and, mem_image, row_constant]
   constructor
   · intro h
-    let v := xor2 (pack (s 0)) (pack (r 0))
-    have he (j : Fin 7) : xor2 v (pack (r j)) = pack (s j) := by
-      change xor2 (xor2 (pack (s 0)) (pack (r 0))) (pack (r j)) = _
-      rw [← h j, xor_right]
-    have hv : v ∈ offsets r := mem_offsets.2 fun j => by rw [he j]; exact pack_ne_missing _
-    exact ⟨v, hv, funext fun j => pack_inj ((pack_shift hv j).trans (he j))⟩
+    let v := pack (s 0) - pack (r 0)
+    have he (j : Fin 7) : pack (s j) = v + pack (r j) := sub_eq_iff_eq_add.mp (h j)
+    have hv : v ∈ offsets r := mem_offsets.2 fun j => by rw [← he j]; exact pack_ne_missing _
+    exact ⟨v, hv, funext fun j => pack_inj ((pack_shift hv j).trans (he j).symm)⟩
   · rintro ⟨v, hv, rfl⟩ j
-    rw [pack_shift hv j, pack_shift hv 0, xor_right, xor_right]
+    simp [pack_shift hv]
 
 private def weight (r : Row) : ℕ := 4 - (used r).card
 
-private theorem xor_inj (v : Bits) : Function.Injective (xor2 v) := by
-  intro u w h
-  simpa only [xor_left] using congrArg (xor2 v) h
-
 private theorem successors_card (r : Row) : (successors r).card = weight r := by
   rw [successors_image, card_image_of_injOn]
-  · have h : (univ.image fun j : Fin 7 => xor2 missing (pack (r j))).card = (used r).card := by
-      change (univ.image (xor2 missing ∘ fun j : Fin 7 => pack (r j))).card = (used r).card
-      rw [← image_image, card_image_of_injective _ (xor_inj missing)]
-      rfl
-    rw [offsets, card_sdiff_of_subset (subset_univ _), h, weight]
-    simp [Fintype.card_prod]
+  · simp [offsets, weight, card_sdiff_of_subset (subset_univ _),
+      card_image_of_injective _ sub_right_injective, Fintype.card_prod, ZMod.card]
   · intro v hv w hw he
-    have h := congrArg (fun s : Row => pack (s 0)) he
-    change pack (shift r v 0) = pack (shift r w 0) at h
-    rw [pack_shift hv, pack_shift hw] at h
-    simpa only [xor_right] using congrArg (fun u => xor2 u (pack (r 0))) h
+    exact add_right_cancel ((pack_shift hv 0).symm.trans
+      ((congrArg (fun s : Row => pack (s 0)) he).trans (pack_shift hw 0)))
 
 private theorem used_card_eq {r s : Row} (h : rowOK r s) : (used s).card = (used r).card := by
-  have hs : s ∈ successors r := mem_filter.2 ⟨mem_univ _, h⟩
-  rw [successors_image] at hs
-  obtain ⟨v, hv, rfl⟩ := mem_image.1 hs
-  have he : used (shift r v) = (used r).image (xor2 v) := by
-    unfold used
-    rw [image_image]
+  let v := pack (s 0) - pack (r 0)
+  have he : used s = (used r).image (v + ·) := by
+    simp only [used, image_image]
     congr 1
     funext j
-    exact pack_shift hv j
-  rw [he, card_image_of_injective _ (xor_inj v)]
+    exact sub_eq_iff_eq_add.mp ((row_constant r s).1 h j)
+  rw [he, card_image_of_injective _ (add_right_injective _)]
 
 private theorem W_pow (n : ℕ) (r : Row) : W n r = weight r ^ n := by
   induction n generalizing r with
@@ -331,44 +298,39 @@ private theorem a_formula (n : ℕ) : a n = 1806 + 378 * 2 ^ n + 3 * 3 ^ n := by
   simp only [palette_formula]
   exact palette_total n
 
-private theorem a_rec (k : ℕ) : (a (k + 3) : ℚ) + 11 * (a (k + 1) : ℚ) =
-    6 * (a (k + 2) : ℚ) + 6 * (a (k + 0) : ℚ) := by
-  simp only [a_formula, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_add]
-  ring
-
-private theorem a1 : (a 1 : ℚ) = 2571 := by norm_num [a_formula]
-private theorem a2 : (a 2 : ℚ) = 3345 := by norm_num [a_formula]
-private theorem a3 : (a 3 : ℚ) = 4911 := by norm_num [a_formula]
-
 private theorem closed : ∀ n : ℕ, 1 ≤ n → (a n : ℚ) = 3 * (602 + 63 * 2 ^ (1 + n) + 3 ^ n) := by
   intro n _
   simp only [a_formula, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_add]
   ring
 
-/-- The g.f. as stated. -/
+private noncomputable def geom (c : ℚ) : ℚ⟦X⟧ := PowerSeries.mk (c ^ ·)
+
+private theorem geom_cancel (c : ℚ) : geom c * (1 - C c * X) = 1 := by
+  ext n
+  rw [mul_sub, mul_one, ← mul_assoc, map_sub, mul_comm (geom c) (C c)]
+  cases n with
+  | zero => simp [geom]
+  | succ n => simp [geom, pow_succ, mul_comm]
+
+/-- Sum the three geometric series in the closed form. -/
 theorem gf : PowerSeries.mk (fun n => if n = 0 then (0 : ℚ) else (a n : ℚ)) *
     ((1 - X) * (1 - 2 * X) * (1 - 3 * X)) =
       3 * X * (857 - 4027 * X + 4374 * X ^ 2) := by
-  set A := PowerSeries.mk (fun n => if n = 0 then (0 : ℚ) else (a n : ℚ)) with hA
-  have e1 : A * ((1 - X) * (1 - 2 * X) * (1 - 3 * X)) =
-      A - C 6 * (A * X ^ 1) + C 11 * (A * X ^ 2) - C 6 * (A * X ^ 3) := by
-    simp only [map_ofNat]
-    ring
-  have e2 : (3 * X * (857 - 4027 * X + 4374 * X ^ 2) : ℚ⟦X⟧) =
-      C 2571 * X ^ 1 - C 12081 * X ^ 2 + C 13122 * X ^ 3 := by
-    simp only [map_ofNat]
-    ring
-  rw [e1, e2]
-  ext n
-  simp only [map_sub, map_add, coeff_C_mul, coeff_mul_X_pow', coeff_X_pow, coeff_C, hA,
-    coeff_mk]
-  rcases Nat.lt_or_ge n 4 with hn | hn
-  · interval_cases n <;> norm_num only [a1, a2, a3, if_true, if_false]
-  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 4 := ⟨n - 4, by omega⟩
-    have h := a_rec (k + 1)
-    norm_num only [Nat.add_assoc, Nat.reduceAdd, Nat.add_zero] at h
-    simp (disch := omega) [Nat.add_sub_assoc]
-    linear_combination h
+  have h : PowerSeries.mk (fun n => if n = 0 then (0 : ℚ) else (a n : ℚ)) =
+      X * (C 1806 * geom 1 + C 756 * geom 2 + C 9 * geom 3) := by
+    ext n
+    cases n with
+    | zero => simp
+    | succ n =>
+      simp [coeff_succ_X_mul, geom, a_formula, pow_succ]
+      ring
+  rw [h]
+  have h₁ : geom 1 * (1 - X) = 1 := by simpa using geom_cancel 1
+  have h₂ : geom 2 * (1 - 2 * X) = 1 := by simpa only [map_ofNat] using geom_cancel 2
+  have h₃ : geom 3 * (1 - 3 * X) = 1 := by simpa only [map_ofNat] using geom_cancel 3
+  simp only [map_ofNat]
+  linear_combination 1806 * X * (1 - 2 * X) * (1 - 3 * X) * h₁ +
+    756 * X * (1 - X) * (1 - 3 * X) * h₂ + 9 * X * (1 - X) * (1 - 2 * X) * h₃
 
 /-- Controls: the entry's data. -/
 theorem controls : a 1 = 2571 ∧ a 2 = 3345 ∧ a 3 = 4911 ∧ a 4 = 8097 ∧ a 5 = 14631 ∧ a 6 = 28185 ∧ a 7 = 56751 ∧ a 8 = 118257 ∧ a 9 = 254391 ∧ a 10 = 566025 ∧ a 11 = 1307391 ∧ a 12 = 3144417 ∧ a 13 = 7881351 ∧ a 14 = 20543865 ∧ a 15 = 55434831 ∧ a 16 = 153914577 ∧ a 17 = 436967511 ∧ a 18 = 1261353705 ∧ a 19 = 3684967071 ∧ a 20 = 10856716737 ∧ a 21 = 32173784871 ∧ a 22 = 95728627545 ∧ a 23 = 285600432111 := by
