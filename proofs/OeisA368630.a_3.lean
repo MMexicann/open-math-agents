@@ -484,35 +484,19 @@ open PowerSeries OMA.A368630 in
 theorem OMA.solution : type_of% @OeisA368630.a_3 := by
   have hs : OeisA368630.IsGeneratingSequence OeisA368630.a :=
     Classical.epsilon_spec ⟨Source.a 2, constructed_spec⟩
-  have h1 := congrArg (coeff 1) hs.2
-  rw [Hurwitz.coeff_subst_X_mul, Hurwitz.coeff_subst_X_mul] at h1
-  norm_num [Finset.sum_range_succ, coeff_zero_eq_constantCoeff,
-    constantCoeff_inv, hs.1] at h1
-  have hi : coeff 1 ((OeisA368630.egf OeisA368630.a)⁻¹) = -1 := by
-    have h := congrArg (coeff 1) (PowerSeries.mul_inv_cancel
-      (OeisA368630.egf OeisA368630.a) (by rw [hs.1]; norm_num))
-    rw [coeff_one_mul] at h
-    norm_num [constantCoeff_inv, hs.1, h1] at h
-    linarith
-  have h2 := congrArg (coeff 2) hs.2
-  rw [Hurwitz.coeff_subst_X_mul, Hurwitz.coeff_subst_X_mul] at h2
-  norm_num [Finset.sum_range_succ, coeff_zero_eq_constantCoeff,
-    coeff_one_pow, constantCoeff_inv, hs.1, h1, hi] at h2
-  have hf2 : coeff 2 (OeisA368630.egf OeisA368630.a) = 7 / 2 := by linarith
-  have hi2 : coeff 2 ((OeisA368630.egf OeisA368630.a)⁻¹) = -(5 / 2) := by
-    have h := congrArg (coeff 2) (PowerSeries.mul_inv_cancel
-      (OeisA368630.egf OeisA368630.a) (by rw [hs.1]; norm_num))
-    rw [coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk] at h
-    norm_num [Finset.sum_range_succ, coeff_zero_eq_constantCoeff,
-      constantCoeff_inv, hs.1, h1, hi, hf2] at h
-    linarith
-  have hi22 : coeff 2 (((OeisA368630.egf OeisA368630.a)⁻¹) ^ 2) = -4 := by
-    rw [pow_two, coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
-    norm_num [Finset.sum_range_succ, coeff_zero_eq_constantCoeff,
-      constantCoeff_inv, hs.1, hi, hi2]
-  have h3 := congrArg (coeff 3) hs.2
-  rw [Hurwitz.coeff_subst_X_mul, Hurwitz.coeff_subst_X_mul] at h3
-  norm_num [Finset.sum_range_succ, coeff_zero_eq_constantCoeff,
-    coeff_one_pow, constantCoeff_inv, hs.1, h1, hi, hf2, hi22] at h3
-  norm_num [OeisA368630.egf] at h3
-  exact_mod_cast (show (OeisA368630.a 3 : ℚ) = 136 by linarith)
+  let F := OeisA368630.egf OeisA368630.a
+  have hF : constantCoeff F = 1 := hs.1
+  have h (n : ℕ) := congrArg (coeff n) (show F.subst (X * F⁻¹ ^ 2) =
+    (exp ℚ).subst (X * F) from hs.2)
+  have h1 := h 1
+  have h2 := h 2
+  have h3 := h 3
+  norm_num [Hurwitz.coeff_subst_X_mul, Finset.sum_range_succ, pow_succ, coeff_mul,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk, coeff_zero_eq_constantCoeff,
+    constantCoeff_inv, hF, coeff_one, coeff_exp, coeff_inv 1 F, coeff_inv 2 F,
+    Nat.factorial] at h1 h2 h3
+  norm_num [h1] at h2 h3
+  have H2 : coeff 2 F = 7 / 2 := by linarith only [h2]
+  norm_num [H2] at h3
+  norm_num [F, OeisA368630.egf, Nat.factorial] at h3
+  exact_mod_cast (show (OeisA368630.a 3 : ℚ) = 136 by linarith only [h3])
