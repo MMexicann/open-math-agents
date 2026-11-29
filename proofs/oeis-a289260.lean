@@ -1,82 +1,67 @@
 import OMAStatements.S_oeis_a289260
 import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Ring
 
--- Original proof by @eliayousf.
+-- Original Lean proof by @eliayousf.
 
-namespace OMA.S_oeis_a289260
-
-open PowerSeries
+open PowerSeries OMA.S_oeis_a289260
 open scoped PowerSeries
 
-noncomputable def Z1 : ℤ⟦X⟧ := 1 + X + X ^ 5 + X ^ 6
+-- N is the numerator, K the recurrence polynomial, and H the first-difference series.
+private noncomputable def N : ℤ⟦X⟧ := 1 + X ^ 1 + X ^ 5 + X ^ 6
+private noncomputable def K : ℤ⟦X⟧ := 1 - X ^ 1 - X ^ 3 - X ^ 3
+private noncomputable def H : ℤ⟦X⟧ := (1 - X ^ 1) * generatingSeries
 
-noncomputable def Z2 : ℤ⟦X⟧ := 1 - X - X ^ 3 - X ^ 3
-
-noncomputable def Z3 : ℤ⟦X⟧ := (1 - X) * generatingSeries
-theorem Z4 (f : ℤ⟦X⟧) (n : ℕ) :
-    coeff n (X * f) = if 1 ≤ n then coeff (n - 1) f else 0 := by
-  simpa only [pow_one] using coeff_X_pow_mul' f 1 n
-theorem Z5 (n : ℕ) :
-    signedFloor (n + 5) + signedFloor n = 8 * (-1 : ℤ) ^ (n + 5) := by
-  have hd : 8 * (n + 5 + 1) / 5 = 8 * (n + 1) / 5 + 8 := by omega
-  simp only [signedFloor, hd, Nat.cast_add, Nat.cast_ofNat, pow_add]
-  ring
-theorem Z6 (n : ℕ) :
+private lemma cancel_floor (n : ℕ) :
     signedFloor (n + 6) + signedFloor (n + 5) + signedFloor (n + 1) + signedFloor n = 0 := by
-  have h := Z5 (n + 1)
-  have h' := Z5 n
-  simp only [pow_add] at h h'
-  linear_combination h + h'
-theorem Z7 : Z1 * denominator = (1 - X) * Z2 := by
-  have hexpand : (1 - X) * Z2 =
-      (1 : ℤ⟦X⟧) - X - X + X ^ 2 - X ^ 3 - X ^ 3 + X ^ 4 + X ^ 4 := by
-    unfold Z2
-    ring
-  rw [hexpand]
-  apply PowerSeries.ext
-  intro n
-  simp only [Z1, add_mul, one_mul, map_add, map_sub, Z4,
-    coeff_X_pow_mul', denominator, coeff_mk, coeff_one, coeff_X, coeff_X_pow]
-  by_cases hn : n < 6
+  have shift (k : ℕ) : 8 * (k + 5 + 1) / 5 = 8 * (k + 1) / 5 + 8 := by omega
+  rw [show n + 6 = n + 1 + 5 by omega]
+  simp only [signedFloor, shift, Nat.cast_add, Nat.cast_ofNat, pow_add]
+  ring
+
+private lemma denominator_mul : N * denominator = (1 - X ^ 1) * K := by
+  rw [show (1 - X ^ 1) * K =
+    (1 : ℤ⟦X⟧) - X ^ 1 - X ^ 1 + X ^ 2 - X ^ 3 - X ^ 3 + X ^ 4 + X ^ 4 by unfold K; ring]
+  ext n
+  simp only [N, denominator, add_mul, one_mul, map_add, map_sub,
+    coeff_X_pow_mul', coeff_mk, coeff_one, coeff_X_pow]
+  by_cases h : n < 6
   · interval_cases n <;> norm_num [signedFloor]
-  · obtain ⟨k, rfl⟩ : ∃ k : ℕ, n = k + 6 := ⟨n - 6, by omega⟩
-    simp (disch := omega) only [if_pos, if_neg, Nat.add_sub_assoc, Nat.reduceSub,
-      Nat.add_zero, zero_sub, neg_zero, zero_add]
-    exact Z6 k
-theorem Z8 : Z2 * Z3 = Z1 := by
-  have hinverse : denominator * generatingSeries = 1 := by
+  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 6 := ⟨n - 6, by omega⟩
+    simpa (disch := omega) only [ite_eq_left, ite_eq_right, Nat.add_sub_cancel, add_zero, sub_zero, zero_add,
+      show k + 6 - 1 = k + 5 by omega, show k + 6 - 5 = k + 1 by omega] using cancel_floor k
+
+theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
+  have inv : denominator * generatingSeries = 1 := by
     unfold generatingSeries
     apply mul_invOfUnit
     norm_num [denominator, signedFloor]
-  unfold Z3
-  linear_combination Z1 * hinverse - generatingSeries * Z7
-theorem Z9 (n : ℕ) : 0 ≤ coeff n Z1 := by
-  simp only [Z1, map_add, coeff_one, coeff_X, coeff_X_pow]
-  split_ifs <;> norm_num
-theorem Z10 (n : ℕ) : 0 < coeff n Z3 := by
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-    have hr := congrArg (coeff n) Z8
-    simp only [Z2, sub_mul, one_mul, map_sub, Z4, coeff_X_pow_mul'] at hr
+  have prod : K * H = N := calc
+    K * H = ((1 - X ^ 1) * K) * generatingSeries := by unfold H; ring
+    _ = N := by rw [← denominator_mul, mul_assoc, inv, mul_one]
+  have nonneg_coeff (n : ℕ) : 0 ≤ coeff n N := by
+    simp only [N, map_add, coeff_one, coeff_X_pow]
+    split_ifs <;> norm_num
+  have pos_coeff (n : ℕ) : 0 < coeff n H := by
+    induction n using Nat.strongRecOn
+    rename_i n ih
+    have eq := congrArg (coeff n) prod
+    simp only [K, sub_mul, one_mul, map_sub, coeff_X_pow_mul'] at eq
     cases n with
     | zero =>
-      have hzero : coeff 0 Z3 = 1 := by simpa [Z1] using hr
+      simp [N] at eq ⊢
       omega
     | succ n =>
-      have hprev := ih n n.lt_succ_self
-      have hnum := Z9 (n + 1)
-      rw [if_pos (show 1 ≤ n + 1 by omega), Nat.add_sub_cancel] at hr
-      split_ifs at hr with h3
-      · have hthird := ih (n + 1 - 3) (by omega)
+      have prev := ih n (by omega)
+      have hnum := nonneg_coeff (n + 1)
+      by_cases h : 3 ≤ n + 1
+      · have := ih (n - 2) (by omega)
+        simp [h] at eq
         omega
-      · omega
-
-end OMA.S_oeis_a289260
-
-open PowerSeries OMA.S_oeis_a289260 in
-theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
+      · simp [h] at eq
+        omega
   apply strictMono_nat_of_lt_succ
   intro n
-  have h := Z10 (n + 1)
-  simp only [Z3, sub_mul, one_mul, map_sub, Z4, Nat.add_sub_cancel] at h
-  exact sub_pos.mp h
+  simpa only [H, a, sub_mul, one_mul, map_sub, coeff_X_pow_mul',
+    ite_eq_left (by omega : 1 ≤ n + 1), Nat.add_sub_cancel, sub_pos] using pos_coeff (n + 1)
+
