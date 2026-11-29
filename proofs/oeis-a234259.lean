@@ -1,13 +1,9 @@
 import OMAStatements.S_oeis_a234259
 import Mathlib
 
-/-!
-Rows are `Fin 2 → (Fin 3)`; `OK r x` is the block condition for consecutive rows `r, x`. With the
-transfer operator `T f r = ∑ x, [OK r x] f x` and `E m = T^m 1`, appending a row gives
-`a (L + m) = S L (E m)`. A linear identity between the `E m` holds on every row
-(`decide +kernel`), which gives the recurrence of `a`; the generating function follows by
-coefficient shifting and the closed form by induction, using `√ ^ 2 = `.
--/
+-- Original proof by @Solfanbtc.
+-- Appending a row gives the transfer operator T. Its cubic identity gives
+-- the recurrence, generating function, and closed form.
 
 namespace R234259
 open OMA.S_oeis_a234259
@@ -46,26 +42,9 @@ theorem valid_snoc {L : ℕ} (w : Fin (L + 1) → Row) (x : Row) :
     (∀ i : Fin (L + 1), OK (Fin.snoc (α := fun _ => Row) w x i.castSucc)
         (Fin.snoc (α := fun _ => Row) w x i.succ)) ↔
       (∀ i : Fin L, OK (w i.castSucc) (w i.succ)) ∧ OK (w (Fin.last L)) x := by
-  have h1 : ∀ i : Fin L, Fin.snoc (α := fun _ => Row) w x i.castSucc.castSucc = w i.castSucc :=
-    fun i => by rw [Fin.snoc_castSucc]
-  have h2 : ∀ i : Fin L, Fin.snoc (α := fun _ => Row) w x i.castSucc.succ = w i.succ :=
-    fun i => by rw [Fin.succ_castSucc, Fin.snoc_castSucc]
-  have h3 : Fin.snoc (α := fun _ => Row) w x (Fin.last L).castSucc = w (Fin.last L) := by
-    rw [Fin.snoc_castSucc]
-  have h4 : Fin.snoc (α := fun _ => Row) w x (Fin.last L).succ = x := Fin.snoc_last ..
-  constructor
-  · intro h
-    refine ⟨fun i => ?_, ?_⟩
-    · have hi := h i.castSucc
-      rwa [h1, h2] at hi
-    · have hl := h (Fin.last L)
-      rwa [h3, h4] at hl
-  · rintro ⟨hw, hx⟩ i
-    rcases Fin.eq_castSucc_or_eq_last i with ⟨j, rfl⟩ | rfl
-    · rw [h1, h2]
-      exact hw j
-    · rw [h3, h4]
-      exact hx
+  rw [Fin.forall_iff_castSucc]
+  simp only [Fin.succ_castSucc, Fin.snoc_castSucc, Fin.succ_last, Fin.snoc_last]
+  exact and_comm
 
 theorem step_w {L : ℕ} (w : Fin (L + 1) → Row) (f : Row → ℕ) :
     (∑ x : Row, if (∀ i : Fin (L + 1), OK (Fin.snoc (α := fun _ => Row) w x i.castSucc)
@@ -73,14 +52,8 @@ theorem step_w {L : ℕ} (w : Fin (L + 1) → Row) (f : Row → ℕ) :
       then f (Fin.snoc (α := fun _ => Row) w x (Fin.last (L + 1))) else 0) =
     if (∀ i : Fin L, OK (w i.castSucc) (w i.succ)) then T f (w (Fin.last L)) else 0 := by
   rw [T, ← rsum_eq]
-  by_cases hw : ∀ i : Fin L, OK (w i.castSucc) (w i.succ)
-  · rw [if_pos hw]
-    refine Finset.sum_congr rfl (fun x _ => ?_)
-    by_cases hx : OK (w (Fin.last L)) x
-    · rw [if_pos ((valid_snoc w x).2 ⟨hw, hx⟩), if_pos hx, Fin.snoc_last]
-    · rw [if_neg (fun h => hx ((valid_snoc w x).1 h).2), if_neg hx]
-  · rw [if_neg hw]
-    exact Finset.sum_eq_zero (fun x _ => if_neg (fun h => hw ((valid_snoc w x).1 h).1))
+  simp only [valid_snoc, Fin.snoc_last]
+  by_cases hw : ∀ i : Fin L, OK (w i.castSucc) (w i.succ) <;> simp [hw]
 
 theorem pull (L : ℕ) (f : Row → ℕ) : S (L + 1) f = S L (T f) := by
   have he : S (L + 1) f = ∑ p : Row × (Fin (L + 1) → Row),
