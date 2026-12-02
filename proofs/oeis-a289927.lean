@@ -118,10 +118,12 @@ theorem recurrence (n : ℕ) (hn : 7 < n) :
     a n = 3 * a (n - 1) + 4 * a (n - 2) - 7 * a (n - 3) - 5 * a (n - 4) + 7 * a (n - 5) +
       4 * a (n - 6) - 3 * a (n - 7) - a (n - 8) := by
   have h := congrArg (coeff n) gf
+  have coeff_mul_num {p : ℚ⟦X⟧} {k d : ℕ} [Nat.AtLeastTwo k] :
+      coeff d (p * ofNat(k)) = coeff d p * ofNat(k) := coeff_mul_C _ _ _
   have hX (p : ℚ⟦X⟧) : coeff n (p * X) = coeff (n-1) p := by
     simpa only [pow_one, if_pos (show 1 ≤ n by omega)] using coeff_mul_X_pow' p 1 n
   simp only [mul_sub, mul_add, sub_mul, add_mul, mul_one, one_mul, ← mul_assoc, ← pow_add,
-    ← pow_succ, map_sub, map_add, hX, coeff_mul_X_pow', coeff_mul_ofNat,
+    ← pow_succ, map_sub, map_add, hX, coeff_mul_X_pow', coeff_mul_num,
     coeff_mk, coeff_one, coeff_X, coeff_X_pow] at h
   simp (disch := omega) [if_pos, if_neg] at h
   linarith
