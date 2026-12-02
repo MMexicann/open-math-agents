@@ -28,7 +28,7 @@ private lemma nonzero_real (n : ℕ) : (value R n).re ≠ 0 := by
       rw [period, show (2 : Quad R) = ⟨2, 0⟩ from rfl]
       simp only [QuadraticAlgebra.re_mul, mul_zero, zero_mul, add_zero]
       have htwo : (2 : R) ≠ 0 := by decide
-      haveI : Fact (Nat.Prime 139) := ⟨by decide⟩
+      have : Fact (Nat.Prime 139) := ⟨by decide⟩
       exact mul_ne_zero htwo (ih m (by omega))
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a363415.main) := by
