@@ -25,7 +25,9 @@ private lemma total_zero : total 0 = 1 := by
 
 private lemma R_off_diag (n k : ℕ) (hk : k ≤ n) :
     R (n+1) k = (X : Polynomial ℤ)^k * (total n + tailWeight n k) := by
-  rw [R, ite_eq_right (by omega), ite_eq_right (by omega), ← total]
+  rw [R]
+  split_ifs <;> try omega
+  rw [← total]
   have h : total n = (∑ j ∈ range k, R n j) + tailWeight n k + 1 := by
     rw [total, sum_range_succ, diagonal, tailWeight, sum_range_add_sum_Ico _ hk]
   linear_combination (X : Polynomial ℤ)^k * h
@@ -98,7 +100,6 @@ open OMA.S_mo_496220 in
 theorem OMA.solution : type_of% @OMA.S_mo_496220.main := by
   intro n hn
   have hr : R (n+1) 0 + 1 = 2 * total n := by
-    rw [R, ite_eq_right (by omega), ite_eq_right (by omega)]
-    simp [total]
+    simp [R, total]
   rw [hr, total_ordered n hn]
   ring
