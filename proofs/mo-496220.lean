@@ -76,7 +76,7 @@ private lemma tail_formula (n k : ℕ) :
 private lemma total_ordered : ∀ n : ℕ, 0 < n → total n = 2 * ordered n := by
   intro n
   induction n using Nat.strong_induction_on with
-  | ind n ih =>
+  | _ n ih =>
     intro hn
     obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hn)
     rw [total_eq, tail_formula, ordered.eq_2]
