@@ -53,14 +53,14 @@ private lemma d_recur (n : ℕ) : d (n + 6) = 2 * d (n + 4) + 2 * d (n + 2) - d 
   rw [← shift 3, ← shift 2, ← shift 1, ← d_val n] at h
   simpa using h
 
-private noncomputable def residual : ℤ⟦X⟧ := (1 - X ^ 1 - X ^ 2) * mk a
+private noncomputable def fibDiff : ℤ⟦X⟧ := (1 - X ^ 1 - X ^ 2) * mk a
 
 private lemma coeff_residual (n : ℕ) :
-    coeff n residual =
+    coeff n fibDiff =
       a n - (if 1 ≤ n then a (n - 1) else 0) - (if 2 ≤ n then a (n - 2) else 0) := by
-  simp only [residual, sub_mul, one_mul, map_sub, coeff_X_pow_mul', coeff_mk]
+  simp only [fibDiff, sub_mul, one_mul, map_sub, coeff_X_pow_mul', coeff_mk]
 
-private lemma coeff_shift (n : ℕ) : coeff (n + 2) residual = d n := by
+private lemma coeff_shift (n : ℕ) : coeff (n + 2) fibDiff = d n := by
   simp (disch := omega) only [coeff_residual, ite_eq_left,
     show n + 2 - 1 = n + 1 by omega, Nat.add_sub_cancel, d]
 
@@ -68,7 +68,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a024459.main := by
   rw [show ((1 + X ^ 2 : ℤ⟦X⟧) * (1 + X - X ^ 2) * (1 - X - X ^ 2) ^ 2) =
       (1 - C 2 * X ^ 2 - C 2 * X ^ 4 + X ^ 6) * (1 - X ^ 1 - X ^ 2) by simp; ring,
     mul_assoc]
-  change _ * residual = _
+  change _ * fibDiff = _
   ext n
   simp only [sub_mul, add_mul, one_mul, map_add, map_sub, mul_assoc, coeff_C_mul,
     coeff_X_pow_mul', coeff_X, coeff_X_pow]
