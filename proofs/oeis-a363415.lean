@@ -21,14 +21,14 @@ private lemma nonzero_real (n : ℕ) : (value R n).re ≠ 0 := by
         simp only [R, Nat.cast_add, ZMod.natCast_self, add_zero]
       rw [show i + 1 + 139 = i + 139 + 1 by omega, step R (i + 139), step R i, ih, hc, mul_assoc]
   induction n using Nat.strong_induction_on with
-  | ind n ih =>
+  | _ n ih =>
     by_cases hn : n < 139
     · exact finite ⟨n, hn⟩
     · obtain ⟨m, rfl⟩ : ∃ m, n = m + 139 := ⟨n - 139, by omega⟩
       rw [period, show (2 : Quad R) = ⟨2, 0⟩ from rfl]
       simp only [QuadraticAlgebra.re_mul, mul_zero, zero_mul, add_zero]
       have htwo : (2 : R) ≠ 0 := by decide
-      have : Fact (Nat.Prime 139) := ⟨by decide⟩
+      haveI : Fact (Nat.Prime 139) := ⟨by decide⟩
       exact mul_ne_zero htwo (ih m (by omega))
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a363415.main) := by
