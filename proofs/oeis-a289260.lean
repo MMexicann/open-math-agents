@@ -20,16 +20,13 @@ private lemma cancel_floor (n : ℕ) :
   ring
 
 private lemma denominator_mul : N * denominator = (1 - X ^ 1) * K := by
-  rw [show (1 - X ^ 1) * K =
-    (1 : ℤ⟦X⟧) - X ^ 1 - X ^ 1 + X ^ 2 - X ^ 3 - X ^ 3 + X ^ 4 + X ^ 4 by unfold K; ring]
   ext n
-  simp only [N, denominator, add_mul, one_mul, map_add, map_sub,
-    coeff_X_pow_mul', coeff_mk, coeff_one, coeff_X_pow]
+  simp only [N, K, denominator, add_mul, sub_mul, mul_sub, one_mul, mul_one, ← pow_add,
+    map_add, map_sub, coeff_X_pow_mul', coeff_mk, coeff_one, coeff_X_pow]
   by_cases h : n < 6
   · interval_cases n <;> norm_num [signedFloor]
   · obtain ⟨k, rfl⟩ : ∃ k, n = k + 6 := ⟨n - 6, by omega⟩
-    simpa (disch := omega) only [ite_eq_left, ite_eq_right, Nat.add_sub_cancel, add_zero, sub_zero, zero_add,
-      show k + 6 - 1 = k + 5 by omega, show k + 6 - 5 = k + 1 by omega] using cancel_floor k
+    simpa (disch := omega) [Nat.add_sub_assoc] using cancel_floor k
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
   have inv : denominator * generatingSeries = 1 := by
@@ -39,9 +36,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
   have prod : K * H = N := calc
     K * H = ((1 - X ^ 1) * K) * generatingSeries := by unfold H; ring
     _ = N := by rw [← denominator_mul, mul_assoc, inv, mul_one]
-  have nonneg_coeff (n : ℕ) : 0 ≤ coeff n N := by
-    simp only [N, map_add, coeff_one, coeff_X_pow]
-    split_ifs <;> norm_num
   have pos_coeff (n : ℕ) : 0 < coeff n H := by
     induction n using Nat.strongRecOn
     rename_i n ih
@@ -53,7 +47,9 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a289260.main := by
       omega
     | succ n =>
       have prev := ih n (by omega)
-      have hnum := nonneg_coeff (n + 1)
+      have hnum : 0 ≤ coeff (n + 1) N := by
+        simp only [N, map_add, coeff_one, coeff_X_pow]
+        split_ifs <;> norm_num
       by_cases h : 3 ≤ n + 1
       · have := ih (n - 2) (by omega)
         simp [h] at eq
