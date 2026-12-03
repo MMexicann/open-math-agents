@@ -1,68 +1,44 @@
 import OMAReductions.R_oeis_a000166_R1_H2_R3
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
-/-!
-# Step `R1.H2.R3.H2`: the rivet battery
+-- The first proof of this step was merged in PR #173190.
 
-For an even `n` with `D n = a^2` and an odd `r`, the signed period of the derangement
-numbers gives `D n = -D r` modulo `n - r`.  Hence `-D r` is a square modulo every divisor
-`d` of `n - r`, so the Jacobi symbol `(-D r | d)` is `0` or `1`, never `-1`.  The cases
-`r = 3, 5, 7` are the three residue tests of the structural step: `-D 3 = -2`,
-`-D 5 = -44 = -4 * 11` and `-D 7 = -1854 = -2 * 3^2 * 103`.
+namespace OMA.DerangementCongruence
 
-Only the definition of the derangement numbers and the signed period from reduction
-`R1` are used.
--/
+def signed : ℕ → ℤ
+  | 0 => 1
+  | n + 1 => 1 - ((n : ℤ) + 1) * signed n
 
-namespace Rivet
-
-open NumberTheorySymbols
-
-/-- The Jacobi symbol of a square is `0` or `1`, never `-1`. -/
-theorem jacobi_sq_ne_neg_one (x : ℤ) (d : ℕ) : jacobiSym (x ^ 2) d ≠ -1 := by
-  rw [sq, jacobiSym.mul_left]
-  rcases eq_or_ne d 0 with rfl | hd0
-  · simp
-  · rcases eq_or_ne (x.gcd (d : ℤ)) 1 with hg | hg
-    · rcases jacobiSym.eq_one_or_neg_one hg with h | h <;> rw [h] <;> decide
-    · have hz : jacobiSym x d = 0 := jacobiSym.eq_zero_iff.mpr ⟨hd0, hg⟩
-      rw [hz]
-      decide
-
-/-- `-D r` is a square modulo every divisor of `n - r`. -/
-theorem rivet {n a r d : ℕ} (hn : 10000 < n) (he : Even n) (hr : Odd r) (hrn : 2 * r < n)
-    (heq : numDerangements n = a ^ 2) (hd : d ∣ n - r) :
-    jacobiSym (-(numDerangements r : ℤ)) d ≠ -1 := by
-  rcases eq_or_ne d 0 with rfl | hd0
-  · simp
-  have hper : ((numDerangements n : ℤ)) ≡ (-(numDerangements r : ℤ)) [ZMOD ((n - r : ℕ) : ℤ)] := by
-    have h := A000166.signed_mod_reduce (n - r) n
-    have hm : n % (n - r) = r := by
-      have hn' : n = r + (n - r) * 1 := by omega
-      nth_rewrite 1 [hn']
-      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-    rw [hm] at h
-    rwa [he.neg_one_pow, hr.neg_one_pow, one_mul, neg_one_mul] at h
-  have hcast : ((numDerangements n : ℤ)) = (a : ℤ) ^ 2 := by
-    rw [heq]
-    push_cast
+lemma derangements_eq (n : ℕ) :
+    (numDerangements n : ℤ) = (-1) ^ n * signed n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [numDerangements_succ, ih, signed, pow_succ]
     ring
-  rw [hcast] at hper
-  obtain ⟨k, hk⟩ := hd
-  have hdvd : (d : ℤ) ∣ ((n - r : ℕ) : ℤ) := by
-    refine ⟨(k : ℤ), ?_⟩
-    rw [hk]
-    push_cast
-    ring
-  have hmod : (a : ℤ) ^ 2 % (d : ℤ) = (-(numDerangements r : ℤ)) % (d : ℤ) :=
-    Int.ModEq.of_dvd hdvd hper
-  have hjd : jacobiSym ((a : ℤ) ^ 2) d = jacobiSym (-(numDerangements r : ℤ)) d := by
-    apply jacobiSym.mod_left'
-    simpa using hmod
-  rw [← hjd]
-  exact jacobi_sq_ne_neg_one (a : ℤ) d
 
-end Rivet
+lemma shift_eq {d m : ℕ} (hm : d ∣ m) (r : ℕ) :
+    (signed (m + r) : ZMod d) = (signed r : ZMod d) := by
+  have hz := (ZMod.natCast_eq_zero_iff m d).2 hm
+  induction r with
+  | zero =>
+    cases m <;> simp_all [signed]
+  | succ r ih =>
+    simp [signed, ih, hz]
+
+end OMA.DerangementCongruence
+
+open OMA.DerangementCongruence
 
 theorem OMA.solution : OMA.R_oeis_a000166_R1_H2_R3.H2 := by
-  intro n a hn he heq r hr hrn d hd
-  exact Rivet.rivet hn he hr hrn heq hd
+  intro n a _ hn ha r hr hnr d hd
+  have hs := shift_eq hd r
+  rw [Nat.sub_add_cancel (by omega : r ≤ n)] at hs
+  have he := derangements_eq n
+  have ho := derangements_eq r
+  rw [hn.neg_one_pow, one_mul, ha, Nat.cast_pow] at he
+  rw [hr.neg_one_pow, neg_one_mul] at ho
+  have hj := jacobiSym.mod_left' ((ZMod.intCast_eq_intCast_iff' _ _ _).1 hs.symm)
+  rw [ho, neg_neg, hj, ← he, jacobiSym.pow_left]
+  nlinarith [sq_nonneg (jacobiSym (a : ℤ) d)]
