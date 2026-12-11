@@ -1,44 +1,35 @@
 import OMAStatements.S_oeis_a061101
 
-/- Colin Barker's formula and Robert Israel's residue criterion (OEIS A061101).
-   Builds on Sudharsan Rajendiran's first Lean proof, PR #28512. -/
-open OMA.S_oeis_a061101
-
-private def root (i : ℕ) := 9 * (i / 2) + 4 + i % 2
-
-private lemma residues (x : ℕ) : digitalRoot (x ^ 2) = 7 ↔ x % 9 = 4 ∨ x % 9 = 5 := by
-  have h (m : ℕ) : digitalRoot m = 7 ↔ m % 9 = 7 := by
-    unfold digitalRoot
-    split_ifs with hm
-    · simp [hm]
-    · omega
-  rw [h, Nat.pow_mod]
-  have := Nat.mod_lt x (by decide : 0 < 9)
-  interval_cases x % 9 <;> decide
-
+-- Shorter proof by @MMexicann.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a061101.lean#L19-L44 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a061101.lean#L7-L7 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a061101.lean#L9-L17 (via LTS Wiki)
+-- Enumerate the two possible square roots in each block of nine.
+open OMA.S_oeis_a061101 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a061101.main := by
-  let P := fun m : ℕ => IsSquare m ∧ digitalRoot m = 7
-  let f := fun i => root i ^ 2
-  have inc : StrictMono root := strictMono_nat_of_lt_succ fun i => by unfold root; omega
-  have mono : StrictMono f := inc.nat_pow (by decide)
-  have image : Set.ofPred P = Set.range f := by
+  have q (x : ℕ) : digitalRoot (x ^ 2) = 7 ↔ x % 9 = 4 ∨ x % 9 = 5 := by
+    have h (m) : digitalRoot m = 7 ↔ m % 9 = 7 := by unfold digitalRoot; split <;> omega
+    rw [h, Nat.pow_mod]
+    have := Nat.mod_lt x (by decide : 0 < 9)
+    interval_cases x % 9 <;> decide
+  let r (i : ℕ) := 9 * (i / 2) + 4 + i % 2
+  let P (m : ℕ) := IsSquare m ∧ digitalRoot m = 7
+  have t : StrictMono r := by intro i j h; dsimp [r]; omega
+  have u := t.nat_pow (by decide : 2 ≠ 0)
+  have e : Set.ofPred P = Set.range (fun i => r i ^ 2) := by
     ext m
-    change (IsSquare m ∧ digitalRoot m = 7) ↔ ∃ i, root i ^ 2 = m
     constructor
-    · rintro ⟨⟨x, rfl⟩, hx⟩
-      rw [← sq, residues] at hx
-      refine ⟨2 * (x / 9) + (x % 9 - 4), ?_⟩
+    · rintro ⟨⟨x, rfl⟩, h⟩
+      rw [← sq, q] at h
+      refine ⟨2 * (x / 9) + x % 9 - 4, ?_⟩
       rw [← sq]
-      congr 1
-      unfold root
-      omega
+      apply congrArg (fun y : ℕ => y ^ 2)
+      dsimp [r]; omega
     · rintro ⟨i, rfl⟩
-      exact ⟨⟨_, sq _⟩, (residues _).2 (by unfold root; omega)⟩
-  have inf : (Set.ofPred P).Infinite := image ▸ Set.infinite_range_of_injective mono.injective
-  have enum := ((Nat.nth_strictMono inf).range_inj mono).mp ((Nat.range_nth_of_infinite inf).trans image)
+      exact ⟨⟨_, sq _⟩, (q _).2 (by dsimp [r]; omega)⟩
+  have I : (Set.ofPred P).Infinite := e ▸ Set.infinite_range_of_injective u.injective
+  have E := ((Nat.nth_strictMono I).range_inj_of_wellFoundedLT u).mp
+    ((Nat.range_nth_of_infinite I).trans e)
   intro n hn
-  have term : a n = root (n - 1) ^ 2 := congrFun enum (n - 1)
-  rw [term, Nat.cast_pow]
-  have formula (z : ℤ) (hz : 2 * (root (n - 1) : ℤ) = z) :
-      4 * (root (n - 1) : ℤ) ^ 2 = z ^ 2 := by rw [← hz]; ring
-  constructor <;> rintro ⟨j, hj⟩ <;> apply formula <;> unfold root <;> omega
+  rw [show a n = r (n - 1) ^ 2 from congrFun E _, Nat.cast_pow, show (4 : ℤ) = 2 ^ 2 by rfl, ← mul_pow]
+  constructor <;> rintro ⟨i,h⟩ <;> congr 1 <;> dsimp [r] <;> omega

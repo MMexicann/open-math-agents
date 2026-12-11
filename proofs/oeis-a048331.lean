@@ -1,160 +1,85 @@
 import OMAStatements.S_oeis_a048331
 
-namespace OMA.S_oeis_a048331
+-- Shorter proof by @MMexicann.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a048331.lean#L42-L42 (via LTS Wiki)
+open List Nat OMA.S_oeis_a048331
 
+namespace Repdigits6
 
+-- R k is the base-6 repunit of length k. Each nonzero block runs through the digits 1 to 5.
+def R : ℕ → ℕ
+  | 0 => 0
+  | k + 1 => 6 * R k + 1
 
-/-- The conjecture (the recurrence). -/
-def Conjecture : Prop := ∀ n : ℕ, 10 ≤ n → (a n : ℤ) = 7 * a (n - 5) - 6 * a (n - 10)
+def f : ℕ → ℕ
+  | 0 => 0
+  | i + 1 => (i % 5 + 1) * R (i / 5 + 1)
 
-/-- The base-6 repunit `1 + 6 + … + 6^(k-1)`. -/
-def R (k : ℕ) : ℕ := ∑ i ∈ Finset.range k, 6 ^ i
+lemma value (k d : ℕ) : ofDigits 6 (replicate k d) = d * R k := by
+  induction k <;> simp [R, replicate_succ, ofDigits_cons, *]
+  ring
 
-theorem R_succ (k : ℕ) : R (k + 1) = 6 * R k + 1 := by
-  unfold R
-  rw [Finset.sum_range_succ', Finset.mul_sum]
-  simp [pow_succ, mul_comm]
+lemma good : ∀ i, Rep (f i) := by
+  rintro (_|i)
+  · simp [Rep, f]
+  unfold Rep
+  rw [f, ← value, digits_ofDigits 6 (by decide)]
+  · simp only [mem_replicate]; grind
+  · intro x hx; have := mem_replicate.mp hx; omega
+  · intro h; have := mem_replicate.mp (getLast_mem h); omega
 
-theorem R_pos (k : ℕ) (hk : 1 ≤ k) : 1 ≤ R k := by
-  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
-  rw [R_succ]
-  omega
+lemma cover (m : ℕ) (hm : Rep m) : m ∈ Set.range f := by
+  by_cases h : m = 0
+  · exact ⟨0, h.symm⟩
+  have hl : digits 6 m ≠ [] := digits_ne_nil_iff_ne_zero.mpr h
+  let k := (digits 6 m).length
+  let d := (digits 6 m).getLast hl
+  have hd : d ∈ digits 6 m := getLast_mem hl
+  have hd0 : d ≠ 0 := getLast_digit_ne_zero 6 h
+  have hdB := digits_lt_base (by decide : 1 < 6) hd
+  have hk : 0 < k := length_pos_iff.mpr hl
+  have w : digits 6 m = replicate k d :=
+    eq_replicate_iff.mpr ⟨rfl, fun x hx => hm x hx d hd⟩
+  let i := 5 * (k - 1) + (d - 1)
+  refine ⟨i + 1, ?_⟩
+  rw [f, show i % 5 + 1 = d by omega, show i / 5 + 1 = k by omega, ← value, ← w, ofDigits_digits]
 
-theorem ofDigits_replicate (k d : ℕ) : Nat.ofDigits 6 (List.replicate k d) = d * R k := by
-  induction k with
-  | zero => simp [R]
-  | succ k ih =>
-    rw [List.replicate_succ, Nat.ofDigits_cons, ih, R_succ]
-    ring
+lemma index (n : ℕ) : a n = f n := by
+  have t : StrictMono f := by
+    apply strictMono_nat_of_lt_succ
+    rintro (_|i)
+    · decide
+    simp only [f]
+    by_cases h : i % 5 = 4
+    · rw [h, show (i+1) % 5 = 0 by omega, show (i+1) / 5 = i / 5 + 1 by omega]
+      simp only [R]; omega
+    · rw [show (i+1) % 5 = i % 5 + 1 by omega, show (i+1) / 5 = i / 5 by omega]
+      simp only [R, succ_mul]; omega
+  have hi : (Set.ofPred Rep).Infinite := (Set.infinite_range_of_injective t.injective).mono
+    (by rintro _ ⟨i,rfl⟩; exact good i)
+  have z := nth_comp_of_strictMono (p := Rep) (n := n) t cover (fun h => (hi h).elim)
+  rw [nth_of_forall (fun i _ => good i)] at z
+  exact z.symm
 
-theorem digits_rep (k d : ℕ) (hd1 : 1 ≤ d) (hd6 : d < 6) :
-    Nat.digits 6 (d * R k) = List.replicate k d := by
-  rw [← ofDigits_replicate]
-  apply Nat.digits_ofDigits 6 (by norm_num)
-  · intro l hl
-    rw [List.eq_of_mem_replicate hl]
-    exact hd6
-  · intro h
-    rw [List.getLast_replicate]
-    omega
+end Repdigits6
 
-/-- The enumeration: `f 0 = 0`, `f (5q + r + 1) = (r + 1) * R (q + 1)` for `r < 5`. -/
-def f (j : ℕ) : ℕ := if j = 0 then 0 else ((j - 1) % 5 + 1) * R ((j - 1) / 5 + 1)
+open Repdigits6 PowerSeries
 
-theorem f_rep (j : ℕ) : Rep (f j) := by
-  unfold f
-  split_ifs with h
-  · intro x hx
-    simp at hx
-  · intro x hx y hy
-    rw [digits_rep _ _ (by omega) (by omega)] at hx hy
-    rw [List.eq_of_mem_replicate hx, List.eq_of_mem_replicate hy]
-
-theorem f_surj (m : ℕ) (hm : Rep m) : ∃ j, f j = m := by
-  by_cases h0 : m = 0
-  · exact ⟨0, by simp [f, h0]⟩
-  have hne : Nat.digits 6 m ≠ [] := Nat.digits_ne_nil_iff_ne_zero.mpr h0
-  obtain ⟨d, L', hdL⟩ : ∃ d L', Nat.digits 6 m = d :: L' := by
-    cases hc : Nat.digits 6 m with
-    | nil => exact absurd hc hne
-    | cons d L' => exact ⟨d, L', rfl⟩
-  have hall : ∀ x ∈ Nat.digits 6 m, x = d := fun x hx => hm x hx d (by rw [hdL]; simp)
-  obtain ⟨k, hk'⟩ : ∃ k, (Nat.digits 6 m).length = k := ⟨_, rfl⟩
-  have hrep : Nat.digits 6 m = List.replicate k d := by
-    rw [← hk']
-    exact List.eq_replicate_iff.mpr ⟨rfl, hall⟩
-  have hd6 : d < 6 := Nat.digits_lt_base (by norm_num) (by rw [hdL]; simp)
-  have hk : 1 ≤ k := by
-    rw [← hk', hdL]
-    simp
-  have hm' : m = d * R k := by
-    conv_lhs => rw [← Nat.ofDigits_digits 6 m, hrep]
-    rw [ofDigits_replicate]
-  have hd0 : d ≠ 0 := fun h => h0 (by rw [hm', h, zero_mul])
-  refine ⟨5 * (k - 1) + (d - 1) + 1, ?_⟩
-  unfold f
-  rw [if_neg (by omega), hm']
-  have e1 : (5 * (k - 1) + (d - 1) + 1 - 1) % 5 = d - 1 := by omega
-  have e2 : (5 * (k - 1) + (d - 1) + 1 - 1) / 5 = k - 1 := by omega
-  rw [e1, e2, show d - 1 + 1 = d by omega, show k - 1 + 1 = k by omega]
-
-theorem f_lt_succ (j : ℕ) : f j < f (j + 1) := by
-  unfold f
-  by_cases hj : j = 0
-  · subst hj
-    simp [R]
-  · rw [if_neg hj, if_neg (by omega)]
-    have hR := R_pos ((j - 1) / 5 + 1) (by omega)
-    by_cases hr : (j - 1) % 5 < 4
-    · have e1 : (j + 1 - 1) % 5 = (j - 1) % 5 + 1 := by omega
-      have e2 : (j + 1 - 1) / 5 = (j - 1) / 5 := by omega
-      rw [e1, e2]
-      nlinarith
-    · have e1 : (j + 1 - 1) % 5 = 0 := by omega
-      have e2 : (j + 1 - 1) / 5 = (j - 1) / 5 + 1 := by omega
-      have e3 : (j - 1) % 5 = 4 := by omega
-      rw [e1, e2, e3, R_succ ((j - 1) / 5 + 1)]
-      omega
-
-theorem f_strictMono : StrictMono f := strictMono_nat_of_lt_succ f_lt_succ
-
-theorem Rep_infinite : (Set.ofPred Rep).Infinite := by
-  apply Set.infinite_of_not_bddAbove
-  rintro ⟨N, hN⟩
-  have h1 : N + 1 ≤ f (N + 1) := f_strictMono.le_apply
-  have := hN (show f (N + 1) ∈ Set.ofPred Rep from f_rep (N + 1))
-  omega
-
-theorem f_eq_nth (n : ℕ) : f n = Nat.nth Rep n := by
-  have hall : ∀ n, n ∈ {n : ℕ | ∀ hf : (Set.ofPred Rep).Finite, n < hf.toFinset.card} :=
-    fun n hf => absurd hf Rep_infinite
-  refine Nat.eq_nth_of_strictMonoOn_of_mapsTo_of_surjOn f ?_ ?_ ?_ (hall n)
-  · intro m hm
-    obtain ⟨j, hj⟩ := f_surj m hm
-    exact ⟨j, hall j, hj⟩
-  · intro j _
-    exact f_rep j
-  · intro x _ y _ hxy
-    exact f_strictMono hxy
-
-theorem conjecture_true : Conjecture := by
-  intro n hn
-  rw [a, a, a, ← f_eq_nth, ← f_eq_nth, ← f_eq_nth]
-  obtain ⟨j, rfl⟩ : ∃ j, n = j + 10 := ⟨n - 10, by omega⟩
-  rw [show j + 10 - 5 = j + 5 by omega, show j + 10 - 10 = j by omega]
-  by_cases hj : j = 0
-  · subst hj
-    simp [f, R, Finset.sum_range_succ]
-  · unfold f
-    rw [if_neg (by omega), if_neg (by omega), if_neg hj]
-    have e1 : (j + 10 - 1) % 5 = (j - 1) % 5 := by omega
-    have e2 : (j + 5 - 1) % 5 = (j - 1) % 5 := by omega
-    have e3 : (j + 10 - 1) / 5 = (j - 1) / 5 + 2 := by omega
-    have e4 : (j + 5 - 1) / 5 = (j - 1) / 5 + 1 := by omega
-    rw [e1, e2, e3, e4, show (j - 1) / 5 + 2 + 1 = ((j - 1) / 5 + 1) + 1 + 1 by ring,
-      R_succ (((j - 1) / 5 + 1) + 1), R_succ ((j - 1) / 5 + 1)]
-    push_cast
-    ring
-
-/-- Control: the first terms listed in the entry. -/
-theorem first_terms : a 0 = 0 ∧ a 1 = 1 ∧ a 5 = 5 ∧ a 6 = 7 ∧ a 10 = 35 ∧ a 11 = 43 ∧
-    a 15 = 215 := by
-  simp only [a, ← f_eq_nth]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
-
-/-- The terms `a(0..9)`, used for the low coefficients of the g.f. -/
-theorem low_terms : a 0 = 0 ∧ a 1 = 1 ∧ a 2 = 2 ∧ a 3 = 3 ∧ a 4 = 4 ∧ a 5 = 5 ∧ a 6 = 7 ∧
-    a 7 = 14 ∧ a 8 = 21 ∧ a 9 = 28 := by
-  simp only [a, ← f_eq_nth]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
-
-open PowerSeries in
-/-- Mathar's g.f. as an identity of formal power series: from `x^10` on the coefficients of the
-product are the recurrence, below they are `a(0..9)`. -/
-theorem gf_identity :
-    PowerSeries.mk (fun n => (a n : ℚ)) *
-        ((X - 1) * (X ^ 4 + X ^ 3 + X ^ 2 + X + 1) * (6 * X ^ 5 - 1)) =
-      X * (1 + 2 * X + 3 * X ^ 2 + 4 * X ^ 3 + 5 * X ^ 4) := by
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a048331.lean#L151-L179 (via LTS Wiki)
+theorem OMA.solution : type_of% @OMA.S_oeis_a048331.main := by
+  have recu (n : ℕ) (hn : 10 ≤ n) : (a n : ℤ) = 7 * a (n - 5) - 6 * a (n - 10) := by
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+    change (a (m + 10) : ℤ) = 7 * a (m + 5) - 6 * a m
+    simp only [Repdigits6.index]
+    cases m with
+    | zero => decide
+    | succ i =>
+      change (f (i + 10 + 1) : ℤ) = 7 * f (i + 5 + 1) - 6 * f (i + 1)
+      simp only [f, show (i + 10) % 5 = i % 5 by omega, Nat.add_mod_right,
+        show (i + 10) / 5 = i / 5 + 1 + 1 by omega, Nat.add_div_right _ (by decide : 0 < 5), R]
+      push_cast
+      ring
+  refine ⟨?_, recu⟩
   have hN : (X * (1 + 2 * X + 3 * X ^ 2 + 4 * X ^ 3 + 5 * X ^ 4) : ℚ⟦X⟧) =
       C 1 * X ^ 1 + C 2 * X ^ 2 + C 3 * X ^ 3 + C 4 * X ^ 4 + C 5 * X ^ 5 := by
     simp only [map_ofNat, map_one]
@@ -168,17 +93,7 @@ theorem gf_identity :
   ext n
   simp only [map_sub, map_add, coeff_C_mul, coeff_mul_X_pow', coeff_mk, coeff_C]
   rcases Nat.lt_or_ge n 10 with hn | hn
-  · obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := low_terms
-    interval_cases n <;> simp [h0, h1, h2, h3, h4, h5, h6, h7, h8, h9] <;> norm_num
-  · have hr : (a n : ℚ) = 7 * a (n - 5) - 6 * a (n - 10) := by
-      exact_mod_cast conjecture_true n hn
-    simp only [show 1 ≤ n by omega, show 2 ≤ n by omega, show 3 ≤ n by omega,
-      show 4 ≤ n by omega, show 5 ≤ n by omega, show 10 ≤ n by omega, show n - 1 ≠ 0 by omega,
-      show n - 2 ≠ 0 by omega, show n - 3 ≠ 0 by omega, show n - 4 ≠ 0 by omega,
-      show n - 5 ≠ 0 by omega, if_true, if_false]
+  · interval_cases n <;> norm_num [Repdigits6.index, f, R]
+  · have hr : (a n : ℚ) = 7 * a (n - 5) - 6 * a (n - 10) := by exact_mod_cast recu n hn
+    simp (disch := omega) [hn, ite_eq_right, ite_eq_left]
     linarith
-
-end OMA.S_oeis_a048331
-
-theorem OMA.solution : type_of% @OMA.S_oeis_a048331.main :=
-  ⟨OMA.S_oeis_a048331.gf_identity, OMA.S_oeis_a048331.conjecture_true⟩
