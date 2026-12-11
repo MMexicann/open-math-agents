@@ -2,30 +2,15 @@ import OMAStatements.S_mo_418054
 
 open OMA.S_mo_418054
 
+-- The earlier counterexample uses one root in a rank-one lattice.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/mo-418054.lean#L5-L31 (via LTS Wiki)
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_418054.main) := by
-  intro unique
-  let C : Cartan PUnit :=
-    { gram := fun _ _ ↦ 2
-      symmetric := fun _ _ ↦ rfl
-      positive := fun _ ↦ by decide
-      even_diag := fun _ ↦ dvd_refl _
-      off_diag := fun i j h ↦ (h (Subsingleton.elim i j)).elim }
-  let vector (a : ℤ) : PUnit ↪ Lattice 1 :=
-    ⟨fun _ _ ↦ a, fun _ _ _ ↦ Subsingleton.elim _ _⟩
-  let sc : Datum C :=
-    { rank := 1
-      root := vector 2
-      coroot := vector 1
-      compatible := fun _ _ ↦ by norm_num [C, vector, pairing, Fin.sum_univ_one] <;> rfl }
-  let ad : Datum C :=
-    { rank := 1
-      root := vector 1
-      coroot := vector 2
-      compatible := fun _ _ ↦ by norm_num [C, vector, pairing, Fin.sum_univ_one] <;> rfl }
-  obtain ⟨f, _, hroot, _, _⟩ := unique PUnit C sc ad
-  have h : f ((fun _ : Fin 1 ↦ (1 : ℤ)) + (fun _ : Fin 1 ↦ (1 : ℤ))) =
-      (fun _ : Fin 1 ↦ (1 : ℤ)) := hroot PUnit.unit
-  rw [map_add] at h
-  have hc := congrFun h (0 : Fin 1)
-  simp only [Pi.add_apply] at hc
-  omega
+  intro h
+  -- With no simple roots the compatibility equations impose no rank constraint.
+  let C : Cartan PEmpty := by
+    refine ⟨0, ?_, ?_, ?_, ?_⟩ <;> intro i <;> cases i
+  let D (n : ℕ) : Datum C := ⟨n, .ofIsEmpty, .ofIsEmpty, fun i => nomatch i⟩
+  obtain ⟨f, _⟩ := h PEmpty C (D 1) (D 0)
+  -- The rank-zero lattice is a singleton, so such a map cannot be injective.
+  change (Fin 1 → ℤ) ≃ₗ[ℤ] (Fin 0 → ℤ) at f
+  exact (one_ne_zero : (1 : Fin 1 → ℤ) ≠ 0) (f.injective (Subsingleton.elim _ _))
