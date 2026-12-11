@@ -1,50 +1,39 @@
 import OMAStatements.S_oeis_a068129
 
-/- Amarnath Murthy's conjecture, OEIS A068129. The first disproof (#34416)
-uses digit sum one. The intermediate shortening is commit 7e6f4611d6.
-It suffices to place the single prime power 5^j in one of two consecutive factors. -/
-
-private lemma sparseDecimal (l : List ℕ) (h : l.sum ≤ 1) :
-    ∃ j : ℕ, Nat.ofDigits 10 l = l.sum * 10 ^ j := by
-  induction l with
-  | nil => exact ⟨0, rfl⟩
-  | cons d l ih =>
-    simp only [List.sum_cons] at h ⊢
-    obtain ⟨j, hj⟩ := ih (by omega)
-    rw [Nat.ofDigits_cons, hj]
-    by_cases hd : d = 0
-    · exact ⟨j + 1, by simp [hd, pow_succ]; ring⟩
-    · exact ⟨0, by simp [show l.sum = 0 by omega]⟩
-
-private lemma triangularPower (m j : ℕ) (h : m * (m+1) = 2 * 10 ^ j) : j ≤ 1 := by
-  by_contra! hj
-  have gap : 2 * 2 ^ j + 1 < 5 ^ j := by
-    clear h
-    induction j, hj using Nat.le_induction with
-    | base => decide
-    | succ n hn ih => rw [pow_succ, pow_succ 5]; omega
-  rw [show (10 : ℕ) = 2 * 5 by decide, mul_pow, ← mul_assoc] at h
-  have hp : IsPrimePow (5 ^ j) :=
-    (isPrimePow_nat_iff _).2 ⟨5, j, by decide, by omega, rfl⟩
-  have hdiv : 5 ^ j ∣ m * (m+1) := h ▸ dvd_mul_left _ _
-  have hm : 0 < m := by by_contra! hz; simp [show m = 0 by omega] at h
-  have bound : 5 ^ j ≤ m+1 := by
-    rcases ((Nat.coprime_self_add_right.mpr (Nat.coprime_one_right m)).isPrimePow_dvd_mul hp).1 hdiv with ha | hb
-    · exact (Nat.le_of_dvd hm ha).trans (by omega)
-    · exact Nat.le_of_dvd (by omega) hb
-  have := Nat.mul_le_mul_left m bound
-  have := Nat.le_of_mul_le_mul_right (h ▸ this) (by positivity : 0 < 5 ^ j)
-  omega
-
+-- Credit: @MMexicann
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a068129.lean#L7-L50 (via LTS Wiki)
+open Nat in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a068129.main) := by
-  intro all
-  apply all 1 le_rfl ⟨1, by decide⟩
-  apply (Set.finite_le_nat 10).subset
-  rintro k ⟨⟨m, hm⟩, hd⟩
-  change (Nat.digits 10 k).sum = 1 at hd
-  obtain ⟨j, hk⟩ := sparseDecimal (Nat.digits 10 k) hd.le
-  rw [Nat.ofDigits_digits, hd, one_mul] at hk
-  have he := Nat.even_iff.1 (Nat.even_mul_succ_self m)
-  have hj := triangularPower m j (by omega)
-  change k ≤ 10
-  interval_cases j <;> norm_num at hk <;> omega
+  intro h
+  obtain ⟨_, ⟨⟨m, rfl⟩, hm⟩, z⟩ := (h 1 le_rfl ⟨1, rfl⟩).exists_gt 10
+  change (digits 10 (m * (m + 1) / 2)).sum = 1 at hm
+  have H (l : List ℕ) (u : l.sum ≤ 1) : ∃ k : ℕ, ofDigits 10 l = l.sum * 10 ^ k := by
+    induction l with
+    | nil => exact ⟨0, rfl⟩
+    | cons a t ih =>
+      rw [List.sum_cons] at u ⊢
+      obtain ⟨k, e⟩ := ih (by omega)
+      rw [ofDigits_cons, e]
+      by_cases ha : a = 0
+      · exact ⟨k + 1, by rw [ha, pow_succ]; ring⟩
+      · exact ⟨0, by simp [show t.sum = 0 by omega]⟩
+  obtain ⟨k, e⟩ := H _ hm.le
+  rw [ofDigits_digits, hm, one_mul] at e
+  have E := Nat.mul_div_cancel' (Nat.two_dvd_mul_add_one m)
+  have hm : 1 < m := by nlinarith only [z, E]
+  rw [e] at E z
+  have hk : 2 ≤ k := by
+    by_contra! h
+    interval_cases k <;> nlinarith
+  have P := prime_five.isPrimePow.pow (show k ≠ 0 by omega)
+  have d : 5 ^ k ∣ m * (m + 1) := by
+    rw [← E]
+    exact dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd (by decide : 5 ∣ 10) k) _
+  have B : 5 ^ k ≤ m + 1 := by
+    rcases (Coprime.isPrimePow_dvd_mul (by simp) P).mp d with q | q <;>
+      have := Nat.le_of_dvd (by omega) q <;> omega
+  -- For k ≥ 2 the square of this prime power already exceeds twice the product.
+  have A := Nat.pow_le_pow_left (by decide : 2 * 10 ≤ 5 ^ 2) k
+  rw [mul_pow, ← pow_mul, Nat.mul_comm 2 k, pow_mul] at A
+  have C := Nat.mul_le_mul_right (10 ^ k) (Nat.pow_le_pow_right (by decide : 0 < 2) hk)
+  nlinarith [Nat.pow_le_pow_left B 2]
