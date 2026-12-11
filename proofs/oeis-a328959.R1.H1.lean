@@ -1,13 +1,6 @@
 import OMAReductions.R_oeis_a328959_R1
 
--- Step oeis-a328959.R1.H1: hypothesis H1 of reduction oeis-a328959.R1
--- Credit: @StarExplorerWorldDestroyer
--- H1 := a 1 = -1
-
-set_option maxHeartbeats 4000000 in
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a328959.R1.H1.lean#L7-L13 (via LTS Wiki)
 theorem OMA.solution : OMA.R_oeis_a328959_R1.H1 := by
-  (try unfold OMA.R_oeis_a328959_R1.H1)
-  first
-    | (decide +kernel; done)
-    | ((try simp only [OMA.R_oeis_a328959_R1.H1, OMA.S_oeis_a328959.a]); decide +kernel; done)
-    | (delta OMA.R_oeis_a328959_R1.H1 OMA.S_oeis_a328959.a; decide +kernel; done)
+  unfold OMA.R_oeis_a328959_R1.H1
+  decide +kernel
