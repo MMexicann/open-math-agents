@@ -1,22 +1,19 @@
 import OMAStatements.S_oeis_a083451
-import Mathlib
 
-/-! Let `R k` be `n` written `k` times. Appending a copy gives `R (k + 1) = n + 10 ^ L * R k` with
-`n < 10 ^ L`, so by induction `n ^ (k + 1) + n * k ≤ R (k + 1)`; take `k = n - 1`. -/
+/- Appending a copy multiplies by at least n and adds a strictly positive term. -/
+open Nat
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a083451.main := by
   intro n hn
-  have h : ∀ k, n ^ (k + 1) + n * k ≤
-      Nat.ofDigits 10 (List.replicate (k + 1) (Nat.digits 10 n)).flatten := by
-    intro k
+  have h (k : ℕ) : 1 < k → n ^ k < ofDigits 10 (List.replicate k (digits 10 n)).flatten := by
     induction k with
-    | zero => simp [Nat.ofDigits_digits]
+    | zero => omega
     | succ k ih =>
-      rw [List.replicate_succ, List.flatten_cons, Nat.ofDigits_append, Nat.ofDigits_digits]
-      have t : n + 1 ≤ 10 ^ (Nat.digits 10 n).length := Nat.lt_base_pow_length_digits (by norm_num)
-      nlinarith [Nat.mul_le_mul t ih, pow_succ n (k + 1), Nat.zero_le (n * n * k),
-        Nat.zero_le (n ^ (k + 1))]
-  have := h (n - 1)
-  rw [Nat.sub_add_cancel hn.le] at this
-  have p := Nat.mul_pos (Nat.zero_lt_of_lt hn) (Nat.sub_pos_of_lt hn)
-  exact sub_pos.2 (by exact_mod_cast (Nat.lt_add_of_pos_right p).trans_le this)
+      intro hk
+      rw [List.replicate_succ, List.flatten_cons, ofDigits_append, ofDigits_digits, pow_succ']
+      refine lt_of_le_of_lt (Nat.mul_le_mul (lt_base_pow_length_digits (by decide)).le ?_)
+        (Nat.lt_add_of_pos_left (by omega))
+      by_cases e : k = 1
+      · simp [e, ofDigits_digits]
+      exact (ih (by omega)).le
+  exact sub_pos.mpr (by exact_mod_cast h n hn)
