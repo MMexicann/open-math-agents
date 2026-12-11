@@ -1,37 +1,30 @@
 import OMAStatements.S_mo_405725
 
-open PadicInt Filter Topology
-
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/mo-405725.lean#L5-L37 (via LTS Wiki)
+open PadicInt in
 theorem OMA.solution : type_of% @OMA.S_mo_405725.main := by
   intro p q hp hq hne K _ _ _ _ _ _ _ _ ζ hζ
-  have hq0 : (q : ZMod p) ≠ 0 := by
-    rw [Ne, ZMod.natCast_eq_zero_iff]
-    exact fun hd => hne ((Nat.prime_dvd_prime_iff_eq hp.out hq).mp hd)
-  have hu : IsUnit (q : ℤ_[p]) := by
-    by_contra h
-    have hm : (q : ℤ_[p]) ∈ IsLocalRing.maximalIdeal ℤ_[p] := h
-    rw [← PadicInt.ker_toZMod, RingHom.mem_ker, map_natCast] at hm
-    exact hq0 hm
-  let x : ℤ_[p] := p * (↑(hu.unit⁻¹) : ℤ_[p])
-  have hqx : x * (q : ℤ_[p]) = p := by
-    calc x * (q : ℤ_[p]) = (p : ℤ_[p]) * (↑(hu.unit⁻¹) * ↑hu.unit) := by rw [hu.unit_spec, ← mul_assoc]
-         _ = p := by simp
-  refine ⟨x, (eq_div_iff (by exact_mod_cast hq.ne_zero)).mpr (by simpa only [PadicInt.coe_mul, PadicInt.coe_natCast] using congrArg (fun z : ℤ_[p] => (z : ℚ_[p])) hqx), ?_⟩
-  let χ : AddChar ℤ_[p] K := (AddChar.zmodChar p hζ).compAddMonoidHom
-    PadicInt.toZMod.toAddMonoidHom
+  have hx : ‖(p : ℚ_[p]) / q‖ < 1 := by
+    rw [norm_div, Padic.norm_natCast_eq_one_iff.mpr ((Nat.coprime_primes hp.out hq).mpr hne),
+      div_one]
+    exact Padic.norm_natCast_lt_one_iff.mpr (dvd_refl _)
+  let x : ℤ_[p] := ⟨_, hx.le⟩
+  refine ⟨x, rfl, ?_⟩
+  -- Reduction modulo p is constant on each open ball of radius 1 and sends x to zero.
+  have red (z : ℤ_[p]) (hz : ‖z‖ < 1) : toZMod z = 0 := by
+    rw [← RingHom.mem_ker, ker_toZMod]
+    exact PadicInt.not_isUnit_iff.mpr hz
+  let χ : AddChar ℤ_[p] K := (AddChar.zmodChar p hζ).compAddMonoidHom toZMod.toAddMonoidHom
   have hc : Continuous χ := by
     apply Metric.continuous_iff.mpr
     intro a ε hε
     refine ⟨1, zero_lt_one, fun b hab => ?_⟩
-    have hm : b-a ∈ IsLocalRing.maximalIdeal ℤ_[p] :=
-      PadicInt.not_isUnit_iff.mpr (by simpa [dist_eq_norm] using hab)
-    rw [← PadicInt.ker_toZMod, RingHom.mem_ker, map_sub, sub_eq_zero] at hm
+    have hm := red (b - a) (by simpa [dist_eq_norm] using hab)
+    rw [map_sub, sub_eq_zero] at hm
     simpa [χ, hm] using hε
-  have h1 : χ 1 = ζ := by
-    change AddChar.zmodChar p hζ (PadicInt.toZMod 1) = _
-    rw [map_one, ← Nat.cast_one (R := ZMod p), AddChar.zmodChar_apply', pow_one]
-  have hx : χ x = 1 := by simp [χ, x]
-  let f : C(ℤ_[p],K) := ⟨χ, hc⟩
-  have h := ContinuousMap.hasSum_apply (PadicInt.hasSum_mahler f) x
-  simpa only [PadicInt.mahlerTerm_apply, mahler_apply, f, ContinuousMap.coe_mk,
-    fwdDiff_addChar_eq, AddChar.map_zero_eq_one, mul_one, h1, hx] using h
+  have h1 : χ 1 = ζ := by simpa [χ] using AddChar.zmodChar_apply' hζ 1
+  have h0 : χ x = 1 := by simp [χ, red x hx]
+  let f : C(ℤ_[p], K) := ⟨χ, hc⟩
+  simpa only [mahlerTerm_apply, mahler_apply, f, ContinuousMap.coe_mk,
+    fwdDiff_addChar_eq, AddChar.map_zero_eq_one, mul_one, h1, h0] using
+    ContinuousMap.hasSum_apply (hasSum_mahler f) x

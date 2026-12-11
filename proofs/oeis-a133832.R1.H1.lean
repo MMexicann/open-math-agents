@@ -1,13 +1,7 @@
 import OMAReductions.R_oeis_a133832_R1
 
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/oeis-a133832.R1.H1.lean#L3-L13 (via LTS Wiki)
 theorem OMA.solution : OMA.R_oeis_a133832_R1.H1 := by
-  intro n h0 h8
-  interval_cases n
-  · exact ⟨2, by norm_num, by norm_num⟩
-  · exact ⟨3, by norm_num, by norm_num⟩
-  · exact ⟨5, by norm_num, by norm_num⟩
-  · exact ⟨13, by norm_num, by norm_num⟩
-  · exact ⟨6, by norm_num, by norm_num⟩
-  · exact ⟨7, by norm_num, by norm_num⟩
-  · exact ⟨9, by norm_num, by norm_num⟩
-  · exact ⟨9, by norm_num, by norm_num⟩
+  intro n hn h8
+  refine ⟨[2, 3, 5, 13, 6, 7, 9, 9][n - 1]!, ?_⟩
+  interval_cases n <;> norm_num
