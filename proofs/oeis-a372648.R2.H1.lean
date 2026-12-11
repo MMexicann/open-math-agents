@@ -1,98 +1,76 @@
 import OMAReductions.R_oeis_a372648_R2
 
-/-! Every prime can be avoided on the progression forcing the last sum composite. -/
+-- Step oeis-a372648.R2.H1: hypothesis H1 of reduction oeis-a372648.R2
+-- Credit: @MMexicann
 
-namespace A372648Local
+-- Each offset rules out at most one residue class for t. Once all the
+-- offsets vanish modulo r, the forbidden class is already covered by j = 0.
+private lemma avoid_offsets {r q : ℕ} (hr : 2 ≤ r) (hc : Nat.Coprime r q)
+    (b : ℕ) (u : ℕ → ℕ) (hu : u 0 = 0) (htail : ∀ j, r - 1 ≤ j → r ∣ u j) :
+    ∃ t : ℕ, ∀ j : ℕ, ¬ r ∣ q * t + b + u j := by
+  by_contra h
+  have bad (t : ℕ) : ∃ j, j < r - 1 ∧ r ∣ q * t + b + u j := by
+    obtain ⟨j, hj⟩ := not_forall.mp (not_exists.mp h t)
+    have hd := Classical.not_not.mp hj
+    by_cases hj' : j < r - 1
+    · exact ⟨j, hj', hd⟩
+    · refine ⟨0, by omega, ?_⟩
+      rw [hu, Nat.add_zero]
+      exact (Nat.dvd_add_left (htail j (le_of_not_gt hj'))).mp hd
+  let f (t : ℕ) := Classical.choose (bad t)
+  have hf (t : ℕ) : f t < r - 1 ∧ r ∣ q * t + b + u (f t) :=
+    Classical.choose_spec (bad t)
+  have hcard : (Finset.range r).card ≤ (Finset.range (r - 1)).card := by
+    refine Finset.card_le_card_of_injOn f (fun t _ => Finset.mem_range.mpr (hf t).1) ?_
+    intro x hx y hy hxy
+    have hdx := (hf x).2
+    rw [hxy] at hdx
+    have he := hdx.modEq_zero_nat.trans (hf y).2.zero_modEq_nat
+    have hm := Nat.ModEq.add_right_cancel' b (Nat.ModEq.add_right_cancel' _ he)
+    exact (Nat.ModEq.cancel_left_of_coprime hc.gcd_eq_one hm).eq_of_lt_of_lt
+      (Finset.mem_range.mp hx) (Finset.mem_range.mp hy)
+  rw [Finset.card_range, Finset.card_range] at hcard
+  omega
 
-open OMA.R_oeis_a372648_R2
-
-noncomputable def primeProduct (n : ℕ) : ℕ := ∏ i ∈ Finset.range n, Nat.nth Nat.Prime i
-
-noncomputable def offset (j : ℕ) : ℕ := if j = 0 then 0 else primeProduct j
-
-noncomputable def start (n q t : ℕ) : ℕ := q * t + (q - primeProduct n)
-
-/-- No prime obstructs all choices of the parameter. -/
-def Admissible (n q : ℕ) : Prop :=
-  ∀ r : ℕ, r.Prime → ∃ t : ℕ, ∀ j < n, ¬ r ∣ start n q t + offset j
-
-
-private theorem positive_product (n : ℕ) : 0 < primeProduct n :=
-  Finset.prod_pos fun i _ => (Nat.prime_nth_prime i).pos
-
-private theorem increasing_product : StrictMono primeProduct := by
-  apply strictMono_nat_of_lt_succ
-  intro j
-  rw [show primeProduct (j+1) = primeProduct j * Nat.nth Nat.Prime j by
-    simp [primeProduct, Finset.prod_range_succ]]
-  exact lt_mul_of_one_lt_right (positive_product _) (Nat.prime_nth_prime _).one_lt
-
-private theorem offset_lt {j n : ℕ} (hj : j < n) : offset j < primeProduct n := by
-  by_cases hz : j = 0
-  · simpa [offset, hz] using positive_product n
-  · simpa [offset, hz] using increasing_product hj
-
-private theorem offset_zero_mod {r j : ℕ} (hr : r.Prime) (hj : Nat.count Nat.Prime r < j) :
-    (offset j : ZMod r) = 0 := by
-  apply (ZMod.natCast_eq_zero_iff _ _).mpr
-  rw [offset, if_neg (show j ≠ 0 by omega), primeProduct]
-  simpa only [Nat.nth_count hr] using
-    (Finset.dvd_prod_of_mem (Nat.nth Nat.Prime) (Finset.mem_range.mpr hj))
-
-private theorem local_at (n q : ℕ) (hq : q.Prime) (hqn : primeProduct n < q) :
-    Admissible n q := by
+theorem OMA.solution : OMA.R_oeis_a372648_R2.H1 := by
+  unfold OMA.R_oeis_a372648_R2.H1
+  intro P offset start admissible n _
+  obtain ⟨q, hq, hprime⟩ := Nat.exists_infinite_primes (P n + 1)
+  refine ⟨q, hprime, hq, ?_⟩
   intro r hr
-  by_cases heq : r = q
+  by_cases he : r = q
   · subst r
+    have hpos (j : ℕ) : 0 < P j := Finset.prod_pos fun i _ => (Nat.prime_nth_prime i).pos
+    have hmono : StrictMono P := by
+      refine strictMono_nat_of_lt_succ fun i => ?_
+      change P i < ∏ j ∈ Finset.range (i + 1), Nat.nth Nat.Prime j
+      rw [Finset.prod_range_succ]
+      exact lt_mul_of_one_lt_right (hpos i) (Nat.prime_nth_prime i).one_lt
     refine ⟨0, ?_⟩
     intro j hj
-    have hoff := offset_lt hj
-    have hpos : 0 < start n q 0 + offset j := by simp only [start, Nat.mul_zero, Nat.zero_add]; omega
-    have hsmall : start n q 0 + offset j < q := by simp only [start, Nat.mul_zero, Nat.zero_add]; omega
-    exact fun hd => (Nat.le_of_dvd hpos hd).not_gt hsmall
-  · let : Fact r.Prime := ⟨hr⟩
-    let bad : Finset (ZMod r) :=
-      (Finset.range (Nat.count Nat.Prime r + 1)).image (fun j => -(offset j : ZMod r))
-    have hsmall : Nat.count Nat.Prime r + 2 ≤ r := by
-      simpa only [Nat.nth_count hr] using Nat.add_two_le_nth_prime (Nat.count Nat.Prime r)
-    have hcard : bad.card < Fintype.card (ZMod r) := by
-      rw [ZMod.card]
-      have hle : bad.card ≤ (Finset.range (Nat.count Nat.Prime r + 1)).card := Finset.card_image_le
-      rw [Finset.card_range] at hle
-      omega
-    obtain ⟨u,hu⟩ : ∃ u : ZMod r, u ∉ bad := by
-      by_contra! h
-      have he : bad = Finset.univ := Finset.eq_univ_of_forall h
-      rw [he, Finset.card_univ] at hcard
-      exact lt_irrefl _ hcard
-    have hqz : (q : ZMod r) ≠ 0 := by
-      intro h
-      exact heq ((Nat.prime_dvd_prime_iff_eq hr hq).mp ((ZMod.natCast_eq_zero_iff _ _).mp h))
-    let t : ZMod r := (u - ((q - primeProduct n : ℕ) : ZMod r)) / (q : ZMod r)
-    have ht : (start n q t.val : ZMod r) = u := by
-      simp only [start, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val]
-      dsimp [t]
-      field_simp
-      ring
-    refine ⟨t.val, ?_⟩
-    intro j _ hd
-    have hz := (ZMod.natCast_eq_zero_iff _ _).mpr hd
-    rw [Nat.cast_add, ht] at hz
-    have hneg : u = -(offset j : ZMod r) := eq_neg_of_add_eq_zero_left hz
-    apply hu
-    change u ∈ (Finset.range (Nat.count Nat.Prime r + 1)).image _
-    by_cases hle : j ≤ Nat.count Nat.Prime r
-    · exact Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr (by omega), hneg.symm⟩
-    · have hzero := offset_zero_mod hr (show Nat.count Nat.Prime r < j by omega)
-      rw [hzero, neg_zero] at hneg
-      exact Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr (by omega), by simp [offset,hneg]⟩
+    have hs : offset j < P n := by
+      dsimp [offset]
+      split
+      · exact hpos n
+      · exact hmono hj
+    change ¬ q ∣ q * 0 + (q - P n) + offset j
+    rw [Nat.mul_zero, Nat.zero_add]
+    intro hd
+    have := Nat.le_of_dvd (by omega : 0 < q - P n + offset j) hd
+    omega
+  · have htail (j : ℕ) (hj : r - 1 ≤ j) : r ∣ offset j := by
+      let i := Nat.count Nat.Prime r
+      have hi : Nat.nth Nat.Prime i = r := Nat.nth_count hr
+      have hle := Nat.add_two_le_nth_prime i
+      rw [hi] at hle
+      have hd := Finset.dvd_prod_of_mem (Nat.nth Nat.Prime)
+        (Finset.mem_range.mpr (show i < j by omega))
+      rw [hi] at hd
+      change r ∣ if j = 0 then 0 else P j
+      split
+      · exact dvd_zero r
+      · exact hd
+    obtain ⟨t, ht⟩ := avoid_offsets hr.two_le ((Nat.coprime_primes hr hprime).mpr he)
+      (q - P n) offset (by simp [offset]) htail
+    exact ⟨t, fun j _ => ht j⟩
 
-theorem local_solubility : H1 := by
-  intro n _
-  change ∃ q : ℕ, q.Prime ∧ primeProduct n < q ∧ Admissible n q
-  obtain ⟨q, hqn, hq⟩ := Nat.exists_infinite_primes (primeProduct n + 1)
-  exact ⟨q, hq, by omega, local_at n q hq (by omega)⟩
-
-end A372648Local
-
-theorem OMA.solution : OMA.R_oeis_a372648_R2.H1 := A372648Local.local_solubility
