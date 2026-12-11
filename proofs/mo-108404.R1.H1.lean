@@ -1,62 +1,27 @@
 import OMAReductions.R_mo_108404_R1
-import Mathlib
--- Credit: @LordMike
 
-/-! Commutative `H`: each element acts by an `H`-linear map with an eigenvalue; its eigenspace is a
-nonzero submodule, so all of `V`. Hence `H` acts by scalars and `V` is a line. -/
+-- Step mo-108404.R1.H1: hypothesis H1 of reduction mo-108404.R1
+-- Credit: @MMexicann
 
+-- Shortened from @LordMike's proof. Every nonzero eigenvector generates V
+-- over H, so commuting with H transports its eigenvalue to every vector.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/9ae139deef73d7ebde1195f6d2ed68705554498a/proofs/mo-108404.R1.H1.lean#L8-L62 (via LTS Wiki)
 theorem OMA.solution : OMA.R_mo_108404_R1.H1 := by
   intro k _ _ _ H _ _ _ _ V _ _ _ _ hc hV
-  have hnt : Nontrivial V := IsSimpleModule.nontrivial H V
+  have := IsSimpleModule.nontrivial H V
   obtain ⟨v, hv⟩ := exists_ne (0 : V)
-  have hspan : Submodule.span H {v} = ⊤ := by
-    rcases IsSimpleOrder.eq_bot_or_eq_top (Submodule.span H {v}) with h | h
-    · exact absurd (Submodule.span_singleton_eq_bot.1 h) hv
-    · exact h
-  have hgen : ∀ w : V, ∃ a : H, a • v = w := fun w =>
-    Submodule.mem_span_singleton.1 (hspan ▸ Submodule.mem_top)
-  let f : H →ₗ[k] V :=
-    { toFun := fun a => a • v
-      map_add' := fun a b => add_smul a b v
-      map_smul' := fun c a => smul_assoc c a v }
-  have hfs : Function.Surjective f := fun w => hgen w
-  have hfin : FiniteDimensional k V := Module.Finite.of_surjective f hfs
-  have hscal : ∀ a : H, ∃ c : k, a • v = c • v := by
-    intro a
-    let T : Module.End k V :=
-      { toFun := fun w => a • w
-        map_add' := fun w w' => smul_add a w w'
-        map_smul' := fun c w => smul_comm a c w }
-    obtain ⟨c, hc'⟩ := Module.End.exists_eigenvalue T
-    obtain ⟨w, hw⟩ := hc'.exists_hasEigenvector
-    have hTw : a • w = c • w := Module.End.mem_eigenspace_iff.1 hw.1
-    let W : Submodule H V :=
-      { carrier := {u | a • u = c • u}
-        add_mem' := fun {x y} hx hy => by
-          simp only [Set.mem_ofPred_eq] at hx hy ⊢
-          rw [smul_add, smul_add, hx, hy]
-        zero_mem' := by simp
-        smul_mem' := fun g u hu => by
-          simp only [Set.mem_ofPred_eq] at hu ⊢
-          rw [smul_smul, hc a g, ← smul_smul, hu, smul_comm g c u] }
-    have hW : W = ⊤ := by
-      rcases IsSimpleOrder.eq_bot_or_eq_top W with h | h
-      · exfalso
-        have : w ∈ W := hTw
-        rw [h, Submodule.mem_bot] at this
-        exact hw.2 this
-      · exact h
-    exact ⟨c, (hW ▸ Submodule.mem_top : v ∈ W)⟩
-  have hk : Submodule.span k {v} = ⊤ := by
-    rw [eq_top_iff]
-    intro w _
-    obtain ⟨a, rfl⟩ := hgen w
-    obtain ⟨c, hc'⟩ := hscal a
-    rw [hc']
-    exact Submodule.smul_mem _ c (Submodule.subset_span rfl)
-  have h1 : Module.finrank k V = 1 := by
-    have := finrank_span_singleton (K := k) hv
-    rw [hk, finrank_top] at this
-    exact this
-  rw [h1]
-  exact one_dvd _
+  have gen := IsSimpleModule.toSpanSingleton_surjective H hv
+  have : FiniteDimensional k V := Module.Finite.of_surjective
+    ((LinearMap.toSpanSingleton H V v).restrictScalars k) gen
+  suffices Module.finrank k V = 1 by rw [this]; exact one_dvd _
+  apply (finrank_eq_one_iff_of_ne_zero' v hv).2
+  intro x
+  obtain ⟨a, rfl⟩ := gen x
+  obtain ⟨c, h⟩ := Module.End.exists_eigenvalue (Algebra.lsmul k k V a)
+  obtain ⟨w, hw⟩ := h.exists_hasEigenvector
+  have he : a • w = c • w := Module.End.mem_eigenspace_iff.mp hw.1
+  obtain ⟨b, hb⟩ := IsSimpleModule.toSpanSingleton_surjective H hw.2 v
+  change b • w = v at hb
+  refine ⟨c, ?_⟩
+  change c • v = a • v
+  rw [← hb, smul_smul a, hc a b, ← smul_smul, he, smul_comm b c]
