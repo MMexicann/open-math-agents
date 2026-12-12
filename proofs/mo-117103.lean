@@ -129,7 +129,10 @@ theorem segment_closed (R : Ranks G) (z : Pt G) :
   intro x hx
   have hn : R.r z < R.r x := lt_of_not_ge hx
   refine ⟨∅,{z},by simp [Pass],countable_singleton _,?_,?_⟩
-  · simpa only [forall_mem_singleton] using hn
+  · intro w hw
+    have hwz : w = z := hw
+    rw [hwz]
+    exact hn
   · intro y _ h
     exact not_le.mpr (h z (mem_singleton _))
 
@@ -216,7 +219,7 @@ theorem finite_test (R : Ranks G) (x m : Pt G) (hm : R.r m = R.r x)
       exact (Eventually.and (show ∀ᶠ n in hyperfilter ℕ, n ∈ A from ha) m.property.2).mono
         fun n h => by simpa [h.1] using h.2⟩
   have he : ∀ᶠ n in hyperfilter ℕ, p.val n = m.val n :=
-    (show ∀ᶠ n in hyperfilter ℕ, n ∈ A from ha).mono fun n hn => ite_eq_left hn
+    (show ∀ᶠ n in hyperfilter ℕ, n ∈ A from ha).mono fun n hn => by simp [p, hn]
   have hp : R.r p = R.r x :=
     (le_antisymm (R.mono p m (he.mono fun _ h => h.le))
       (R.mono m p (he.mono fun _ h => h.ge))).trans hm
